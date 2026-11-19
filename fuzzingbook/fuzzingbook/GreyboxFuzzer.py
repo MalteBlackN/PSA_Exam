@@ -171,8 +171,10 @@ class Mutator:
         self.mutators = [
             self.delete_random_character,
             self.insert_random_character,
-            self.flip_random_character
+            self.flip_random_character,
+            self.replace_toml_value
         ]
+
 
 class Mutator(Mutator):
     def insert_random_character(self, s: str) -> str:
@@ -190,6 +192,48 @@ class Mutator(Mutator):
         pos = random.randint(0, len(s) - 1)
         return s[:pos] + s[pos + 1:]
 
+
+
+class Mutator(Mutator):
+    #TOML_VALUE_MUTATIONS
+    TOML_VALUE_MUTATIONS = [
+        "true",
+        "false",
+        "1",
+        "0",
+        "-1",
+        "3.14",
+        "2.71",
+        '"hello"',
+        '"world"',
+        '""',
+    ]
+
+    def replace_toml_value(self, inp: str) -> str:
+        """Replace one simple assignment value without changing its key."""
+        lines = inp.splitlines(keepends=True)
+        candidates = [
+            index
+            for index, line in enumerate(lines)
+            if "=" in line
+            and line.lstrip()
+            and not line.lstrip().startswith("#")
+            and '"""' not in line
+            and "'''" not in line
+        ] 
+        if not candidates:
+            return self.insert_random_character(inp)
+
+        line_index = random.choice(candidates)
+        line = lines[line_index]
+        prefix, line_ending = line.rstrip("\r\n"), line[len(line.rstrip("\r\n")) :]
+        key, _ = prefix.split("=", 1)
+        lines[line_index] = (
+            f"{key}= {random.choice(self.TOML_VALUE_MUTATIONS)}{line_ending}"
+        )
+        return "".join(lines)
+
+    
 class Mutator(Mutator):
     def flip_random_character(self, s: str) -> str:
         """Returns s with a random bit flipped in a random position"""
@@ -201,6 +245,7 @@ class Mutator(Mutator):
         bit = 1 << random.randint(0, 6)
         new_c = chr(ord(c) ^ bit)
         return s[:pos] + new_c + s[pos + 1:]
+
 
 class Mutator(Mutator):
     def mutate(self, inp: Any) -> Any:  # can be str or Seed (see below)
