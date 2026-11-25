@@ -3,6 +3,7 @@ import random
 import subprocess
 import sys
 from pathlib import Path
+from mutation_demo import kills_mutant
 
 from fuzzingbook.fuzzingbook.GrammarFuzzer import GrammarFuzzer
 from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
@@ -164,3 +165,13 @@ print("\nCampaign input file:", OUTPUT_DIR / "campaign_inputs.txt")
 report_sut_line_coverage("Grammar", OUTPUT_DIR / "grammar_inputs.txt")
 report_sut_line_coverage("Greybox", OUTPUT_DIR / "greybox_inputs.txt")
 report_sut_line_coverage("Combined", OUTPUT_DIR / "campaign_inputs.txt")
+
+for label, inputs in (
+    ("Grammar", baseline_inputs),
+    ("Greybox", greybox_fuzzer.inputs),
+    ("Combined", campaign_inputs),
+):
+    killers = [inp for inp in inputs if kills_mutant(inp)]
+    print(f"{label}: mutant {'killed' if killers else 'survived'}")
+    if killers:
+        print(f"  Example: {killers[0]!r}")
