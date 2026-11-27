@@ -3,9 +3,11 @@ import random
 import subprocess
 import sys
 from pathlib import Path
-from mutation_demo import kills_mutant
-
 from fuzzingbook.fuzzingbook.GrammarFuzzer import GrammarFuzzer
+from mutation_demo import kills_mutant
+from toml_grammar import TOML_GRAMMAR_SUBSET 
+
+from fuzzingbook.fuzzingbook.Grammars import is_valid_grammar
 from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     GreyboxFuzzer,
     Mutator,
@@ -14,13 +16,19 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
 # GreyboxFuzzer needs the book tracer for feedback; reports use coverage.py below.
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
-from toml_grammar import TOML_GRAMMAR
+from abnf_to_book import (
+    ABNFGrammarFuzzer,
+    TOML_CHARACTER_RANGES,
+    TOML_GRAMMAR,
+)
 from sut.harness import toml_parser
 
 SEED_COUNT = 20
-TOTAL_TRIALS = 500
+TOTAL_TRIALS = 2000
 OUTPUT_DIR = Path("fuzzing_outputs")
 INPUT_PREVIEW_COUNT = 20
+
+assert is_valid_grammar(TOML_GRAMMAR), "TOML grammar is not valid"
 
 
 # class TomlMutator(Mutator):
@@ -116,8 +124,9 @@ def report_sut_line_coverage(label: str, input_file: Path) -> None:
 # Shared initial seeds
 # -------------------------
 random.seed(12345)
-grammar_fuzzer = GrammarFuzzer(
+grammar_fuzzer = ABNFGrammarFuzzer(
     TOML_GRAMMAR,
+    TOML_CHARACTER_RANGES,  
     min_nonterminals=3,
     max_nonterminals=10,
 )
@@ -128,8 +137,9 @@ initial_seeds = [grammar_fuzzer.fuzz() for _ in range(SEED_COUNT)]
 # 1. Grammar-only baseline
 # -------------------------
 random.seed(12345)
-baseline_fuzzer = GrammarFuzzer(
+baseline_fuzzer = ABNFGrammarFuzzer(
     TOML_GRAMMAR,
+    TOML_CHARACTER_RANGES,
     min_nonterminals=3,
     max_nonterminals=10,
 )

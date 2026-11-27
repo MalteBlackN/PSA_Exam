@@ -1,4 +1,6 @@
-TOML_GRAMMAR = {
+from fuzzingbook.fuzzingbook.Grammars import Grammar 
+
+TOML_GRAMMAR_SUBSET: Grammar = {
     "<start>": ["<document>"],
     "<document>": ["<item>", "<item>\n<document>"],
     "<item>": [

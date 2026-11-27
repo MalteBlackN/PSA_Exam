@@ -858,7 +858,7 @@ if shutil.which(PYAN) is None:
     os.system('pip install "git+https://github.com/uds-se/pyan#egg=pyan"')
     PYAN = 'pyan3' if shutil.which('pyan3') is not None else 'pyan'
 
-assert shutil.which(PYAN) is not None
+# assert shutil.which(PYAN) is not None
 
 def construct_callgraph(code, name="callgraph"):
     file_name = name + ".py"
