@@ -1,161 +1,264 @@
-"""
-TOML-specific mutator for greybox fuzzing.
-Extends the basic Mutator with structure-preserving TOML mutations.
-"""
+"""TOML-specific mutations for greybox fuzzing."""
 
 import random
+import re
+from collections.abc import Callable
+
 from fuzzingbook.fuzzingbook.GreyboxFuzzer import Mutator
 
 
-class TomlMutator(Mutator):
-    """TOML-aware mutator with structure-preserving mutations."""
+TOML_NUMBER_MUTATIONS = (
+    "0",
+    "-0",
+    "+42",
+    "-17",
+    "1_000",
+    "0x0",
+    "0xDEAD_BEEF",
+    "0o755",
+    "0b1010_1010",
+    "0.0",
+    "-0.01",
+    "1_000.5_0",
+    "5e+22",
+    "1e-10",
+    "nan",
+    "+inf",
+    "-inf",
+)
 
-    # Expanded mutations that stay within TOML spec
-    TOML_VALUE_MUTATIONS = [
-        # Booleans
-        "true", "false",
-        
-        # Integers (various formats)
-        "0", "1", "-1", "42", "1_000", "1_000_000",
-        "0x0", "0xFF", "0xDEAD_BEEF",
-        "0o0", "0o755", "0o777",
-        "0b0", "0b1", "0b1010_1010",
-        
-        # Floats (various formats)
-        "0.0", "1.0", "-0.01", "3.14", "2.71",
-        "1e0", "1e10", "1e-10", "5e+22",
-        "0.0e0", "1_000.5_0",
-        "nan", "inf", "-inf", "+inf",
-        
-        # Strings (various formats)
-        '""', '"hello"', '"world"', '"test"',
-        '"\n"', '"\t"', '"\\"', '"\\u0041"',
-        "''", "'hello'", "'world'", "'test'",
-        '"""empty"""', '"""multiline\nstring"""',
-        "'''empty'''", "'''multiline\nstring'''",
-        
-        # Collections
-        "[]", "[1, 2, 3]", "[true, false]",
-        '["a", "b"]',
-        "{}", "{ }", "{ key = 1 }",
-        
-        # Dates/Times (RFC 3339)
-        "1979-05-27",
-        "1979-05-27T07:32:00Z",
-        "1979-05-27T07:32:00-07:00",
-        "1979-05-27T07:32:00.999",
-        "07:32:00",
-        "07:32:00.5",
-    ]
+TOML_STRING_MUTATIONS = (
+    '""',
+    '"hello"',
+    r'"escaped \b\t\n\f\r\"\\\u0041\U0001F600"',
+    '"""first line\nsecond line"""',
+    '"""line one\\\n    line two"""',
+    "''",
+    "'literal # string'",
+    "'''first line\nsecond line'''",
+)
+
+TOML_ARRAY_MUTATIONS = (
+    "[]",
+    "[1]",
+    "[1, 2, 3,]",
+    "[true, false, 1, 1.5, 'text']",
+    "[[1, 2], [3, 4]]",
+    "[\n  1,\n  2,\n]",
+    "[\n  1, # comment inside array\n  2,\n]",
+)
+
+TOML_INLINE_TABLE_MUTATIONS = (
+    "{}",
+    "{ key = 1 }",
+    '{ "quoted key" = "value", literal = { nested = true } }',
+    "{ dotted.key = 1, values = [1, 2, 3] }",
+)
+
+TOML_VALUE_MUTATIONS = (
+    "true",
+    "false",
+    *TOML_NUMBER_MUTATIONS,
+    *TOML_STRING_MUTATIONS,
+    *TOML_ARRAY_MUTATIONS,
+    *TOML_INLINE_TABLE_MUTATIONS,
+    "1979-05-27",
+    "1979-05-27T07:32:00Z",
+    "1979-05-27t07:32:00.999999-07:00",
+    "07:32:00.5",
+)
+
+TOML_NUMBER_PATTERN = re.compile(
+    r"(?:"
+    r"[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*)?"
+    r"(?:[eE][+-]?[0-9](?:_?[0-9])*)?"
+    r"|0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*"
+    r"|0o[0-7](?:_?[0-7])*"
+    r"|0b[01](?:_?[01])*"
+    r"|[+-]?(?:inf|nan))"
+)
+
+
+class TomlMutator(Mutator):
+    """Combine byte-level mutations with targeted TOML syntax mutations."""
 
     def __init__(self):
         super().__init__()
-        # Add TOML-specific mutators
-        self.mutators.append(self.mutate_toml_value)
-        self.mutators.append(self.mutate_boolean)
-        self.mutators.append(self.mutate_number_format)
-        self.mutators.append(self.mutate_string_escapes)
-        self.mutators.append(self.swap_string_formats)
+        self.mutators.extend(
+            [
+                self.mutate_toml_value,
+                self.mutate_boolean,
+                self.mutate_number_format,
+                self.mutate_string_escapes,
+                self.swap_string_formats,
+                self.mutate_array,
+                self.mutate_inline_table,
+                self.mutate_table_structure,
+                self.mutate_key_styles,
+            ]
+        )
 
-    def mutate_toml_value(self, inp: str) -> str:
-        """Replace assignment value with another valid TOML value."""
+    @staticmethod
+    def _assignment_candidates(lines: list[str]) -> list[tuple[int, int]]:
+        candidates = []
+        nesting = 0
+        quote = None
+
+        for line_index, line in enumerate(lines):
+            starts_top_level = nesting == 0 and quote is None
+            equals_index = None
+            position = 0
+
+            while position < len(line):
+                if quote is not None:
+                    if quote in {'"', '"""'} and line[position] == "\\":
+                        position += 2
+                        continue
+                    if line.startswith(quote, position):
+                        position += len(quote)
+                        quote = None
+                        continue
+                    position += 1
+                    continue
+
+                character = line[position]
+                if character == "#":
+                    break
+                if character in {'"', "'"}:
+                    quote = (
+                        character * 3
+                        if line.startswith(character * 3, position)
+                        else character
+                    )
+                    position += len(quote)
+                    continue
+                if character == "=" and nesting == 0 and equals_index is None:
+                    equals_index = position
+                elif character in "[{":
+                    nesting += 1
+                elif character in "]}":
+                    nesting = max(0, nesting - 1)
+                position += 1
+
+            if (
+                starts_top_level
+                and equals_index is not None
+                and nesting == 0
+                and quote is None
+                and line[:equals_index].strip()
+                and line[equals_index + 1 :].strip()
+            ):
+                candidates.append((line_index, equals_index))
+
+        return candidates
+
+    def _replace_assignment_value(
+        self,
+        inp: str,
+        values: tuple[str, ...],
+        matches: Callable[[str], bool] | None = None,
+    ) -> str:
         lines = inp.splitlines(keepends=True)
         candidates = [
-            index
-            for index, line in enumerate(lines)
-            if "=" in line 
-            and line.lstrip() 
-            and not line.lstrip().startswith("#") 
-            and '"""' not in line 
-            and "'''" not in line 
+            (line_index, equals_index)
+            for line_index, equals_index in self._assignment_candidates(lines)
+            if matches is None
+            or matches(lines[line_index][equals_index + 1 :].strip())
         ]
-        if not candidates: 
-            return self.insert_random_character(inp)
+        if not candidates:
+            return f"mutated_value = {random.choice(values)}\n"
 
-        line_index = random.choice(candidates)
-        line = lines[line_index] 
-        prefix, line_ending = line.rstrip("\r\n"), line[len(line.rstrip("\r\n")) :] 
-        key, _ = prefix.split("=", 1) 
-        lines[line_index] = f"{key}= {random.choice(self.TOML_VALUE_MUTATIONS)}{line_ending}"
+        line_index, equals_index = random.choice(candidates)
+        line = lines[line_index]
+        line_ending = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+        lines[line_index] = (
+            f"{line[:equals_index + 1]} {random.choice(values)}{line_ending}"
+        )
         return "".join(lines)
 
+    @staticmethod
+    def _unique_name(inp: str, prefix: str) -> str:
+        while True:
+            name = f"{prefix}_{random.getrandbits(32):08x}"
+            if name not in inp:
+                return name
+
+    @staticmethod
+    def _append_block(inp: str, block: str) -> str:
+        separator = "" if not inp or inp.endswith(("\n", "\r")) else "\n"
+        return f"{inp}{separator}{block}\n"
+
+    def mutate_toml_value(self, inp: str) -> str:
+        """Replace one complete assignment value with a TOML value."""
+        return self._replace_assignment_value(inp, TOML_VALUE_MUTATIONS)
+
     def mutate_boolean(self, inp: str) -> str:
-        """Flip boolean values (true <-> false)."""
-        if "true" in inp or "false" in inp:
-            if random.choice([True, False]) and "true" in inp:
-                return inp.replace("true", "false", 1)
-            elif "false" in inp:
-                return inp.replace("false", "true", 1)
-        return self.insert_random_character(inp)
+        """Flip a complete boolean assignment without editing comments or strings."""
+        lines = inp.splitlines(keepends=True)
+        for line_index, equals_index in self._assignment_candidates(lines):
+            line = lines[line_index]
+            value = line[equals_index + 1 :].split("#", 1)[0].strip()
+            if value in {"true", "false"}:
+                replacement = "false" if value == "true" else "true"
+                ending = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+                lines[line_index] = f"{line[:equals_index + 1]} {replacement}{ending}"
+                return "".join(lines)
+        return self._replace_assignment_value(inp, ("true", "false"))
 
     def mutate_number_format(self, inp: str) -> str:
-        """Change number formats while keeping same value (e.g., 42 -> 0x2A -> 0o52)."""
-        lines = inp.splitlines(keepends=True) 
-        
-        # Find lines with simple integer assignments
-        for i, line in enumerate(lines):
-            if "=" in line and not line.lstrip().startswith("#"):
-                try:
-                    key, val = line.split("=", 1)
-                    val_part = val.strip().split()[0]  # Get first token (before comment/newline)
-                    
-                    # Try to parse as decimal integer
-                    if val_part.isdigit() or (val_part.startswith("-") and val_part[1:].isdigit()):
-                        num = int(val_part)
-                        
-                        # Generate alternative formats
-                        formats = [
-                            str(num),  # decimal
-                            f"0x{abs(num):X}" if num >= 0 else f"-0x{abs(num):X}",  # hex
-                            f"0o{abs(num):o}" if num >= 0 else f"-0o{abs(num):o}",  # octal
-                            f"0b{abs(num):b}" if num >= 0 else f"-0b{abs(num):b}",  # binary
-                        ]
-                        new_num_format = random.choice(formats)
-                        lines[i] = line.replace(val_part, new_num_format, 1)
-                        return "".join(lines)
-                except (ValueError, IndexError):
-                    pass
-        
-        return self.insert_random_character(inp)
+        """Replace numeric assignments with boundary and radix variants."""
+        return self._replace_assignment_value(
+            inp,
+            TOML_NUMBER_MUTATIONS,
+            matches=lambda value: TOML_NUMBER_PATTERN.fullmatch(
+                value.split("#", 1)[0].strip()
+            )
+            is not None,
+        )
 
     def mutate_string_escapes(self, inp: str) -> str:
-        """Add or modify escape sequences in strings."""
-        if '"' in inp or "'" in inp:
-            escapes = ["\\n", "\\t", "\\r", "\\\\", '\\"']
-            # Find a simple string and try to add an escape
-            lines = inp.splitlines(keepends=True)
-            for i, line in enumerate(lines):
-                if '"' in line and "=" in line:
-                    # Insert escape sequence
-                    idx = line.rfind('"')
-                    if idx > 0:
-                        lines[i] = line[:idx] + random.choice(escapes) + line[idx:]
-                        return "".join(lines)
-        
-        return self.insert_random_character(inp)
+        """Use valid basic, escaped, and multiline string values."""
+        return self._replace_assignment_value(inp, TOML_STRING_MUTATIONS)
 
     def swap_string_formats(self, inp: str) -> str:
-        """Change between string formats: "basic" <-> 'literal' <-> \"\"\"multiline\"\"\"."""
-        if '"' in inp or "'" in inp:
-            if '"""' in inp and random.choice([True, False]):
-                # Try to convert triple to single
-                return inp.replace('"""', '"', 2)
-            elif "'''" in inp and random.choice([True, False]):
-                return inp.replace("'''", "'", 2)
-            elif '"' in inp and random.choice([True, False]):
-                # Random string format swap
-                lines = inp.splitlines(keepends=True)
-                for i, line in enumerate(lines):
-                    if '="' in line and not '"""' in line:
-                        # Simple heuristic: convert basic to literal
-                        try:
-                            key, val = line.split("=", 1)
-                            if val.strip().startswith('"') and not '\\' in val:
-                                # Safe to convert
-                                new_val = val.replace('"', "'")
-                                lines[i] = key + "=" + new_val
-                                return "".join(lines)
-                        except:
-                            pass
-        
-        return self.insert_random_character(inp)
+        """Replace a value with another TOML string form."""
+        return self._replace_assignment_value(
+            inp,
+            TOML_STRING_MUTATIONS,
+            matches=lambda value: value.lstrip().startswith(('"', "'")),
+        )
+
+    def mutate_array(self, inp: str) -> str:
+        """Exercise empty, nested, heterogeneous, commented, and trailing-comma arrays."""
+        return self._replace_assignment_value(inp, TOML_ARRAY_MUTATIONS)
+
+    def mutate_inline_table(self, inp: str) -> str:
+        """Exercise inline tables with quoted, dotted, and nested keys."""
+        return self._replace_assignment_value(inp, TOML_INLINE_TABLE_MUTATIONS)
+
+    def mutate_table_structure(self, inp: str) -> str:
+        """Add nested tables and repeated array-table entries."""
+        name = self._unique_name(inp, "mutated")
+        block = (
+            f"[{name}]\n"
+            "value = 1\n"
+            f"[{name}.nested]\n"
+            'label = "nested table"\n'
+            f"[[{name}.items]]\n"
+            "id = 1\n"
+            f"[[{name}.items]]\n"
+            "id = 2"
+        )
+        return self._append_block(inp, block)
+
+    def mutate_key_styles(self, inp: str) -> str:
+        """Add bare, quoted, literal, and dotted key forms in a fresh table."""
+        name = self._unique_name(inp, "keys")
+        block = (
+            f"[{name}]\n"
+            'bare_key = "bare"\n'
+            '"quoted key" = 1\n'
+            "'literal.key' = 2\n"
+            "dotted.key = 3"
+        )
+        return self._append_block(inp, block)

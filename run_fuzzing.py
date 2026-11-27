@@ -6,6 +6,8 @@ from pathlib import Path
 from fuzzingbook.fuzzingbook.GrammarFuzzer import GrammarFuzzer
 from mutation_demo import kills_mutant
 from toml_grammar import TOML_GRAMMAR_SUBSET 
+from toml_mutator import TomlMutator
+from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
 from fuzzingbook.fuzzingbook.Grammars import is_valid_grammar
 from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
@@ -13,17 +15,17 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     Mutator,
     PowerSchedule,
 )
-# GreyboxFuzzer needs the book tracer for feedback; reports use coverage.py below.
-from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
 from abnf_to_book import (
     ABNFGrammarFuzzer,
     TOML_CHARACTER_RANGES,
     TOML_GRAMMAR,
 )
+from mutation_guided_runner import MutationGuidedRunner
 from sut.harness import toml_parser
+from tomli_mutants import load_mutants
 
-SEED_COUNT = 20
+SEED_COUNT = 20 
 TOTAL_TRIALS = 2000
 OUTPUT_DIR = Path("fuzzing_outputs")
 INPUT_PREVIEW_COUNT = 20
@@ -151,13 +153,15 @@ baseline_inputs = [baseline_fuzzer.fuzz() for _ in range(TOTAL_TRIALS)]
 # 2. Greybox fuzzer (seeded)
 # -------------------------
 random.seed(12345)
-runner = FunctionCoverageRunner(toml_parser)
+runner = MutationGuidedRunner(toml_parser, load_mutants())
+runner1 = FunctionCoverageRunner(toml_parser)
 greybox_fuzzer = GreyboxFuzzer(
     seeds=initial_seeds,
-    mutator=Mutator(),
+    mutator=TomlMutator(),
     schedule=PowerSchedule(),
 )
 greybox_fuzzer.runs(runner, trials=TOTAL_TRIALS)
+runner.report()
 
 write_inputs("grammar_inputs.txt", baseline_inputs)
 write_inputs("greybox_inputs.txt", greybox_fuzzer.inputs)

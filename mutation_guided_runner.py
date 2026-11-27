@@ -1,9 +1,8 @@
 """
 Mutation-Guided Runner for GreyboxFuzzer
 
-This runner extends the GreyboxFuzzer by using mutant kills as the fitness
-signal instead of code coverage. It tracks which inputs kill mutants and
-returns a fitness score based on the number of mutants killed.
+This runner provides each input's killed-mutant set as GreyboxFuzzer feedback
+instead of source-code coverage.
 
 Usage:
     runner = MutationGuidedRunner(original_parser, mutants)
@@ -11,23 +10,21 @@ Usage:
     greybox.runs(runner, trials=2000)
 """
 
-from typing import Any, List, Tuple, Callable
+from typing import Any, Callable, Tuple
 from fuzzingbook.fuzzingbook.Fuzzer import Runner
-from sut.harness import toml_parser
 
 
 class MutationGuidedRunner(Runner):
     """
-    Runner that measures fitness as number of mutants killed by an input.
+    Runner that uses the set of mutants killed by an input as feedback.
     
     Compatible with GreyboxFuzzer and PowerSchedule infrastructure.
-    Returns mutant kill count as fitness metric.
     """
     
-    PASS = "PASS"      # Input didn't crash
-    FAIL = "FAIL"      # Input caused a crash
+    PASS = "PASS"      # The input killed at least one mutant
+    FAIL = "FAIL"      # The input killed no mutants
     
-    def __init__(self, original_parser: Callable, mutants: List[Any]):
+    def __init__(self, original_parser: Callable[[str], Any], mutants: list[Any]):
         """
         Initialize the mutation-guided runner.
         
@@ -41,6 +38,7 @@ class MutationGuidedRunner(Runner):
         self.inputs_tested = 0
         self.mutant_kill_counts = []  # Track kills per input
         self.mutant_kill_scores = [0] * len(mutants)  # Track which mutants get killed
+        self._current_kills: set[int] = set()
     
     def run(self, inp: str) -> Tuple[str, str]:
         """
@@ -57,7 +55,7 @@ class MutationGuidedRunner(Runner):
         
         # Run on original parser
         try:
-            original_output = self.original_parser.loads(inp)
+            original_output = self.original_parser(inp)
             original_error = None
         except Exception as e:
             original_output = None
@@ -65,6 +63,7 @@ class MutationGuidedRunner(Runner):
         
         # Run on each mutant and check for divergence
         kill_count = 0
+        killed_mutants = set()
         
         for mutant_idx, mutant in enumerate(self.mutants):
             try:
@@ -94,27 +93,25 @@ class MutationGuidedRunner(Runner):
             
             if diverged:
                 kill_count += 1
+                killed_mutants.add(mutant_idx)
                 self.mutant_kill_scores[mutant_idx] += 1
         
         # Track statistics
         self.mutant_kill_counts.append(kill_count)
+        self._current_kills = killed_mutants
         
         # Return fitness: PASS if kills ≥1 mutant, FAIL otherwise
         fitness = self.PASS if kill_count >= 1 else self.FAIL
         return (inp, fitness)
     
-    def coverage(self):
+    def coverage(self) -> set[int]:
         """
-        Return coverage metric compatible with PowerSchedule.
-        
-        PowerSchedule expects a coverage set/dict. We return the kill count
-        so that inputs killing more mutants are weighted higher.
-        
-        Returns:
-            Dict mapping mutant indices to kill counts (for PowerSchedule)
+        Return mutant indices killed by the most recently tested input.
+
+        GreyboxFuzzer treats this set like coverage and retains inputs that
+        produce a previously unseen set of mutant kills.
         """
-        # Return kill distribution for schedule weighting
-        return {f"mutant_{i}": score for i, score in enumerate(self.mutant_kill_scores)}
+        return set(self._current_kills)
     
     def report(self):
         """Print summary statistics."""
@@ -126,7 +123,10 @@ class MutationGuidedRunner(Runner):
         print("MUTATION-GUIDED FUZZER REPORT")
         print("=" * 70)
         print(f"Inputs tested: {self.inputs_tested}")
-        print(f"Inputs that killed ≥1 mutant: {kept_inputs} ({100*kept_inputs/max(1, self.inputs_tested):.1f}%)")
+        print(
+            "Inputs that killed at least 1 mutant: "
+            f"{kept_inputs} ({100 * kept_inputs / max(1, self.inputs_tested):.1f}%)"
+        )
         print(f"Total mutant kill events: {total_kills}")
         print(f"Average kills per input: {avg_kills:.2f}")
         print(f"\nMutant kill distribution:")
