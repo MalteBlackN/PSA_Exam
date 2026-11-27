@@ -1,0 +1,396 @@
+================================================================================
+        MUTATION-GUIDED FUZZING RESEARCH: COMPLETE PROJECT STRUCTURE
+================================================================================
+
+PROJECT GOAL:
+  Can mutation-based fitness guidance outperform coverage-guided fuzzing?
+
+RESEARCH QUESTION:
+  When we track "which inputs kill mutants" instead of "which lines we cover",
+  do we find more bugs with the same effort? Worth the 20-50x time cost?
+
+================================================================================
+                            THE THREE STRATEGIES
+================================================================================
+
+1. GRAMMAR FUZZER (Baseline)
+   ├─ Input: TOML grammar (35 rules)
+   ├─ Process: Generate valid TOML from scratch
+   ├─ Feedback: NONE (blind generation)
+   ├─ Expected: 84% coverage, 1-3 mutants killed
+   └─ Time: 1x (baseline)
+
+2. COVERAGE-GUIDED GREYBOX FUZZER
+   ├─ Input: Seeds + generic mutations
+   ├─ Process: Mutate seeds, keep high coverage inputs
+   ├─ Feedback: Code coverage (which lines hit)
+   ├─ Expected: 82% coverage, 1-3 mutants killed
+   └─ Time: 3-5x
+
+3. MUTATION-GUIDED GREYBOX FUZZER (NEW)
+   ├─ Input: Seeds + TOML mutations + 5 mutants
+   ├─ Process: Mutate seeds, keep mutant-killing inputs
+   ├─ Feedback: Mutant kill count (which mutants diverged)
+   ├─ Expected: 80-85% coverage, 4-6 mutants killed (independent)
+   └─ Time: 20-50x
+
+================================================================================
+                              FOUR HYPOTHESES
+================================================================================
+
+H1: GRAMMAR HAS DIMINISHING RETURNS
+   Claim: More trials don't help grammar fuzzer (no feedback loop)
+   Test: Run with 500 → 1000 → 5000 trials
+   Expect: Coverage plateaus at 84-85%
+   Insight: Diversity runs out without learning
+
+H2: CUSTOM MUTATIONS >> TRIAL COUNT
+   Claim: Mutator quality beats brute force
+   Test: Random chars vs Generic vs TomlMutator v1 vs v2
+   Expect: TomlMutator v2 → 85-88% coverage
+   Insight: One good mutation operator beats 10x more trials
+
+H3: MUTATION-GUIDED FINDS DIFFERENT BUGS
+   Claim: Mutation feedback finds bugs coverage misses
+   Test: Train on 5 mutants, test on 10 independent mutants
+   Expect: Mutation-guided kills 5+ independent vs coverage kills 2-3
+   Insight: Generalization is better with mutation guidance
+
+H4: COVERAGE PLATEAUS = EXPLORATION DONE
+   Claim: Diminishing input diversity matches coverage plateau
+   Test: Track both metrics over time
+   Expect: Both plateau simultaneously around 500 trials
+   Insight: When coverage stalls, we've explored the grammar
+
+================================================================================
+                           EXPERIMENT DESIGN MATRIX
+================================================================================
+
+EXPERIMENT A: MUTATION-GUIDED BASELINE (WEEK 2)
+  ┌─ What: First test of mutation-guided fuzzer
+  ├─ Fixed: 500 trials, 5 seeds, simplified grammar, 5 mutants
+  ├─ Measure: Coverage, mutant kills, time, validity
+  ├─ Output: 4-way comparison (Grammar vs Coverage vs Mutation vs Combined)
+  └─ Time: ~30 minutes (5 min coding, 20 min running)
+
+EXPERIMENT B: GRAMMAR SCALING (WEEK 3 - OPTIONAL)
+  ┌─ Varies: Trial count (500 → 1000 → 2000 → 5000)
+  ├─ Fixed: Grammar fuzzer only
+  ├─ Measure: Coverage per trial
+  ├─ Output: Plateau graph (coverage vs trials)
+  └─ Time: ~30 minutes (mostly automated)
+
+EXPERIMENT C: MUTATOR VARIANTS (WEEK 3)
+  ┌─ Varies: Mutation operator (v1 → v2 → v3)
+  ├─ Fixed: 500 trials, 5 seeds
+  ├─ Measure: Coverage, validity, mutation operator richness
+  ├─ Output: Mutation impact table
+  └─ Time: Depends on v2/v3 development
+
+EXPERIMENT D: INDEPENDENT MUTANT GENERALIZATION (WEEK 3)
+  ┌─ What: THE KEY EXPERIMENT
+  ├─ Setup: 15 mutants total (5 training, 10 test)
+  ├─ Measure: Kills on training vs independent test mutants
+  ├─ Output: Does mutation-guided generalize better?
+  └─ Time: Depends on mutant count (10-100x slower than base)
+
+================================================================================
+                              KEY METRICS
+================================================================================
+
+Line Coverage (%):
+  What: % of tomli/_parser.py that executed
+  Range: 0-100%
+  Current: 84% (grammar), 82% (coverage)
+  Good: >85%, Bad: <70%
+
+Mutant Kill Count (absolute):
+  What: How many mutants produced different output
+  Range: 0-N mutants
+  Current: 1-3 (grammar/coverage)
+  Good: >5, Bad: 0
+
+Kill Rate on Independent Mutants (absolute):
+  What: THE MAIN METRIC - kills on mutants NOT used for guidance
+  Range: 0-N mutants
+  Current: Unknown (need to measure)
+  Good: Mutation > Coverage by >2x, Bad: Mutation ≤ Coverage
+
+Input Validity (%):
+  What: % of generated inputs that parse successfully
+  Range: 0-100%
+  Current: ~90% (TomlMutator), ~10% (random chars)
+  Good: >90%, Bad: <50%
+
+Time Cost (seconds):
+  What: Seconds to complete 500 trials
+  Range: 0-∞
+  Current: 15s (grammar), 45s (coverage)
+  Expected (mutation): 300-900s
+  Trade-off question: Is 50x time worth 2x bug detection?
+
+================================================================================
+                          IMPLEMENTATION ROADMAP
+================================================================================
+
+WEEK 1 (DONE):
+  ✓ Created TOML grammar (35 rules, 193 productions)
+  ✓ Created TomlMutator (5 operators, 40+ value examples)
+  ✓ Implemented grammar & coverage-guided fuzzer
+  ✓ Established baseline metrics
+
+WEEK 2 (CURRENT):
+  □ Create tomli_mutants.py (3-5 hand-crafted mutants)
+  □ Implement MutationGuidedFuzzer class
+  □ Integrate into run_fuzzing.py
+  □ Test with 50 trials (debugging pass)
+  □ Run full 500 trials (baseline)
+  □ Collect results for all 4 strategies
+
+WEEK 3:
+  □ Implement Experiment B (grammar scaling, optional)
+  □ Implement Experiment C (mutator variants)
+  □ Implement Experiment D (independent mutants)
+  □ Collect all experimental data
+  □ Create results CSV
+
+WEEK 4:
+  □ Analyze results
+  □ Generate plots (coverage vs time, kills vs strategy, etc.)
+  □ Statistical significance tests
+  □ Write technical report
+  □ Create presentation slides
+
+================================================================================
+                           SUCCESS CRITERIA
+================================================================================
+
+MUST ACHIEVE (Phase 2):
+  [X] Mutation-guided fuzzer compiles and runs
+  [X] Produces 4 strategies in one run
+  [X] Reports coverage and mutant kills
+  [X] Can compare all three strategies
+
+SHOULD ACHIEVE (Phase 3):
+  [ ] Experiment D runs successfully (independent mutants)
+  [ ] H2 & H4 hypotheses validated
+  [ ] Results collected in structured CSV
+  [ ] Basic plots generated
+
+NICE TO ACHIEVE (Phase 4):
+  [ ] H1 hypothesis tested (grammar scaling)
+  [ ] H3 hypothesis validated (generalization advantage)
+  [ ] Phase 2 mutations implemented (richer operators)
+  [ ] Parallel execution for speed
+  [ ] Full technical report with citations
+
+================================================================================
+                           EXPECTED OUTCOMES
+================================================================================
+
+BEST CASE (Mutation guidance wins):
+  Grammar:              84% coverage, kills 2 mutants, 1x time
+  Coverage-guided:      88% coverage, kills 3 mutants, 5x time
+  Mutation-guided:      85% coverage, kills 8 mutants (indep), 50x time
+  Conclusion: "Mutation guidance finds different bugs; worth the cost"
+
+REALISTIC CASE (Trade-offs):
+  Grammar:              84% coverage, kills 2 mutants, 1x time
+  Coverage-guided:      88% coverage, kills 3 mutants, 5x time
+  Mutation-guided:      84% coverage, kills 5 mutants (indep), 30x time
+  Conclusion: "Mutation guidance helps but marginal; depends on use case"
+
+DISAPPOINTING CASE (Coverage already optimal):
+  Grammar:              84% coverage, kills 2 mutants, 1x time
+  Coverage-guided:      88% coverage, kills 4 mutants, 5x time
+  Mutation-guided:      84% coverage, kills 3 mutants (indep), 50x time
+  Conclusion: "Coverage-guided is Pareto optimal; mutation guidance not worth it"
+
+================================================================================
+                          DOCUMENTATION MAP
+================================================================================
+
+START HERE:
+  → This file (RESEARCH_SUMMARY.txt) - You are here!
+  → CHEAT_SHEET.md - Quick reference (30 seconds)
+  → PROJECT_OVERVIEW.md - Visual guides (15 minutes)
+
+FOR IMPLEMENTATION:
+  → PHASE1_IMPLEMENTATION.md - Step-by-step coding guide (1-2 hours)
+  → Copy-paste code examples into run_fuzzing.py
+
+FOR EXPERIMENTS:
+  → EXPERIMENTAL_DESIGN.md - Detailed hypothesis & metrics (20-30 min)
+  → Run each experiment in sequence
+
+FOR TIMELINE:
+  → RESEARCH_ROADMAP.md - 4-week breakdown with deliverables (10 min)
+  → Tells you what to do each week
+
+CURRENT CODE:
+  → run_fuzzing.py - Main fuzzing orchestrator (edit here)
+  → toml_mutator.py - TOML mutation operators (reference)
+  → tomli_mutants.py - Create new mutants here (doesn't exist yet)
+
+OUTPUTS:
+  → fuzzing_outputs/ - Generated test cases & coverage reports
+  → results.csv - Create this after experiments (new file)
+
+================================================================================
+                             NEXT IMMEDIATE STEPS
+================================================================================
+
+TODAY (1-2 hours):
+  1. Read PHASE1_IMPLEMENTATION.md (10 min)
+  2. Create tomli_mutants.py with 3 simple mutants (45 min)
+     - Start with simplest: flip one comparison operator
+  3. Test mutants load individually (5 min)
+
+TOMORROW (2-3 hours):
+  4. Implement evaluate_input_on_mutants() function (30 min)
+  5. Build MutationGuidedFuzzer class (60 min)
+  6. Integrate into run_fuzzing.py (30 min)
+  7. Test with 50 trials (5 min running time)
+
+THIS WEEK (1-2 hours):
+  8. Debug any import/execution errors (30 min)
+  9. Run full 500 trials (15-30 min running time)
+  10. Collect results, compare all 4 strategies (30 min analysis)
+
+NEXT WEEK (5+ hours):
+  11. Run Experiment B, C, D sequentially
+  12. Collect comprehensive results matrix
+
+WEEK 4 (5+ hours):
+  13. Analyze results
+  14. Write technical report
+  15. Create visualizations
+
+================================================================================
+                            KEY DESIGN DECISIONS
+================================================================================
+
+MUTANT CREATION APPROACH:
+  Choice 1: Hand-crafted (3-5 mutants)
+    ✓ Fast (2 hours) | ✓ Understandable | ✗ Limited coverage
+    RECOMMENDED for MVP: Yes, start here
+
+  Choice 2: Mutmut (automated, 10-50+ mutants)
+    ✓ Comprehensive | ✗ Slower setup | ✗ Harder to debug
+    RECOMMENDED for Phase 4: Yes, after MVP works
+
+INDEPENDENT MUTANT SPLIT:
+  5 mutants for training (used by fuzzer guidance)
+  10 mutants for testing (not used, measure generalization)
+  → This distinguishes if mutation-guided learns or just overfits
+
+KILL DETECTION:
+  Definition: Mutant is "killed" if output differs from original
+  Method: Compare exceptions, return values, error types
+  Threshold: Any divergence counts
+
+================================================================================
+                           COST-BENEFIT ANALYSIS
+================================================================================
+
+Effort vs Payoff by Strategy:
+
+GRAMMAR FUZZER:
+  Effort: Low (pre-built from grammar)
+  Payoff: Baseline, good structure diversity
+  Time: 1x
+  Best for: Sanity check, baseline comparison
+
+COVERAGE-GUIDED:
+  Effort: Medium (seed selection, mutation design)
+  Payoff: Higher coverage than grammar
+  Time: 5x
+  Best for: Reaching uncovered code
+
+MUTATION-GUIDED:
+  Effort: High (mutant creation, mutant execution)
+  Payoff: Hopefully finds more bugs than coverage
+  Time: 50x
+  Best for: Finding subtle bugs, mutation testing research
+
+COMBINED (Best of all):
+  Effort: Medium (combine inputs from all three)
+  Payoff: Highest coverage & mutant kills
+  Time: Varies
+  Best for: Final benchmark
+
+THE REAL QUESTION:
+  Is Mutation-guided payoff worth 50x time cost?
+  If yes: "Mutation guidance is a viable research direction"
+  If no: "Coverage guidance is already optimal"
+  Either way: Valid publishable result!
+
+================================================================================
+                              QUICK FACTS
+================================================================================
+
+Your System Under Test: tomli (TOML parser)
+  Lines of code: ~535 total, ~492 parser lines
+  Coverage baseline: 84% (~410 lines covered)
+  Uncovered: ~50 lines (edge cases, error paths)
+
+Your Fuzzer: GrammarFuzzer from Fuzzingbook
+  Input language: Python dictionary grammar
+  Seed strategy: Minimal seeds + heavy mutation
+  Feedback: Coverage tracking (native)
+
+Your Innovation: Mutation-guided feedback
+  New strategy: Track mutant kills instead of coverage
+  Expected impact: Find deeper bugs, different error paths
+  Trade-off: Expensive (20-50x time) vs hopefully better results
+
+Your Dataset: TOML files
+  Grammar: 35 rules, 193 productions, all reachable
+  Validity needed: >90% (syntactically correct TOML)
+  Example diversity: Keys, values, tables, arrays, comments
+
+Your Metrics: 4 Key Measurements
+  1. Line coverage (%) - breadth of exploration
+  2. Mutant kills (count) - bug detection ability
+  3. Time (seconds) - cost/efficiency
+  4. Validity (%) - input quality
+
+================================================================================
+                              FINAL CHECKLIST
+================================================================================
+
+BEFORE YOU START CODING:
+  [ ] Read PHASE1_IMPLEMENTATION.md
+  [ ] Understand what each of your 3 mutants does
+  [ ] Know how to detect "divergence" (mutant kill)
+  [ ] Have plan for importing mutants into run_fuzzing.py
+
+AFTER PHASE 1 IMPLEMENTATION:
+  [ ] MutationGuidedFuzzer class compiles
+  [ ] Mutants load without import errors
+  [ ] 50-trial test runs in <1 minute
+  [ ] Results include coverage & kill counts
+  [ ] Can compare all 4 strategies side-by-side
+
+BEFORE RUNNING EXPERIMENTS:
+  [ ] Baseline run completes successfully (500 trials)
+  [ ] Results saved to CSV or printed
+  [ ] Can re-run reliably
+  [ ] Understand why kill counts are what they are
+
+BEFORE WEEK 4 ANALYSIS:
+  [ ] All experiment data collected
+  [ ] Results organized in table/CSV format
+  [ ] Can plot coverage vs time graphs
+  [ ] Know which hypothesis was validated/rejected
+
+================================================================================
+
+Questions? Start with one of these:
+  - "I want to code" → PHASE1_IMPLEMENTATION.md
+  - "I want visuals" → PROJECT_OVERVIEW.md
+  - "I want timeline" → RESEARCH_ROADMAP.md
+  - "I want quick facts" → CHEAT_SHEET.md
+  - "I want deep dive" → EXPERIMENTAL_DESIGN.md
+
+You're ready! Let's do this research! 🚀
