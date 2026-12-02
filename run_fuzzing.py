@@ -1,191 +1,298 @@
+"""Run a reproducible comparison of TOML fuzzing strategies."""
+
+import argparse
+import csv
+import json
 import os
 import random
 import subprocess
 import sys
+import tempfile
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from fuzzingbook.fuzzingbook.GrammarFuzzer import GrammarFuzzer
-from mutation_demo import kills_mutant
-from toml_grammar import TOML_GRAMMAR_SUBSET 
-from toml_mutator import TomlMutator
+from typing import Any, Literal
+
+from fuzzingbook.fuzzingbook.GreyboxFuzzer import GreyboxFuzzer, PowerSchedule
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
-from fuzzingbook.fuzzingbook.Grammars import is_valid_grammar
-from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
-    GreyboxFuzzer,
-    Mutator,
-    PowerSchedule,
-)
-
-from abnf_to_book import (
-    ABNFGrammarFuzzer,
-    TOML_CHARACTER_RANGES,
-    TOML_GRAMMAR,
-)
+from abnf_to_book import ABNFGrammarFuzzer, TOML_CHARACTER_RANGES, TOML_GRAMMAR
 from mutation_guided_runner import MutationGuidedRunner
 from sut.harness import toml_parser
+from toml_mutator import TomlMutator
 from tomli_mutants import load_mutants
 
-SEED_COUNT = 20 
-TOTAL_TRIALS = 2000
-OUTPUT_DIR = Path("fuzzing_outputs")
-INPUT_PREVIEW_COUNT = 20
-
-assert is_valid_grammar(TOML_GRAMMAR), "TOML grammar is not valid"
-
-
-# class TomlMutator(Mutator):
-#     """Extend character mutations with structure-preserving TOML mutations."""
-
-#     TOML_VALUE_MUTATIONS = (
-#         "[]",
-#         "{}",
-#         "[true, { nested = false }]",
-#         "{ nested = [true, 0xdead_beef] }",
-#         "nan",
-#         "0xdead_beef",
-#     )
-
-#     def __init__(self):
-#         super().__init__()
-#         self.mutators.append(self.replace_toml_value)
-
-#     def replace_toml_value(self, inp: str) -> str:
-#         """Replace one simple assignment value without changing its key."""
-#         lines = inp.splitlines(keepends=True)
-#         candidates = [
-#             index
-#             for index, line in enumerate(lines)
-#             if "=" in line
-#             and line.lstrip()
-#             and not line.lstrip().startswith("#")
-#             and '"""' not in line
-#             and "'''" not in line
-#         ]
-#         if not candidates:
-#             return self.insert_random_character(inp)
-
-#         line_index = random.choice(candidates)
-#         line = lines[line_index]
-#         prefix, line_ending = line.rstrip("\r\n"), line[len(line.rstrip("\r\n")) :]
-#         key, _ = prefix.split("=", 1)
-#         lines[line_index] = (
-#             f"{key}= {random.choice(self.TOML_VALUE_MUTATIONS)}{line_ending}"
-#         )
-#         return "".join(lines)
+Strategy = Literal["grammar", "coverage", "mutation"]
+STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation")
+SEED_COUNT = 20
+TRAINING_MUTANT_COUNT = 3
+PROJECT_ROOT = Path(__file__).resolve().parent
 
 
-def write_inputs(filename: str, inputs):
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    output_file = OUTPUT_DIR / filename
+@dataclass(frozen=True)
+class CorpusScore:
+    input_count: int
+    unique_input_count: int
+    valid_input_count: int
+    training_mutants_killed: int
+    training_kill_events: int
+    heldout_mutants_killed: int
+    heldout_kill_events: int
+
+    @property
+    def validity_pct(self) -> float:
+        if not self.input_count:
+            return 0.0
+        return 100 * self.valid_input_count / self.input_count
+
+
+def generate_initial_seeds(seed: int, count: int = SEED_COUNT) -> list[str]:
+    random.seed(seed)
+    fuzzer = ABNFGrammarFuzzer(
+        TOML_GRAMMAR,
+        TOML_CHARACTER_RANGES,
+        min_nonterminals=3,
+        max_nonterminals=10,
+    )
+    return [fuzzer.fuzz() for _ in range(count)]
+
+
+def run_strategy(
+    strategy: Strategy,
+    seeds: list[str],
+    run_seed: int,
+    trials: int,
+    training_mutants: list[Any],
+) -> tuple[list[str], float]:
+    random.seed(run_seed)
+    started = time.perf_counter()
+
+    if strategy == "grammar":
+        fuzzer = ABNFGrammarFuzzer(
+            TOML_GRAMMAR,
+            TOML_CHARACTER_RANGES,
+            min_nonterminals=3,
+            max_nonterminals=10,
+        )
+        inputs = [fuzzer.fuzz() for _ in range(trials)]
+    else:
+        runner = (FunctionCoverageRunner(toml_parser) 
+                  if strategy == "coverage" 
+                  else MutationGuidedRunner(toml_parser, training_mutants))
+        
+        fuzzer = GreyboxFuzzer(
+                seeds=seeds,
+                mutator=TomlMutator(),
+                schedule=PowerSchedule(),
+                )
+    
+        fuzzer.runs(runner, trials=trials)
+        inputs = list(fuzzer.inputs)
+      
+    return inputs, time.perf_counter() - started
+
+
+def score_corpus(
+    inputs: list[str],
+    mutants: list[Any],
+    training_mutant_count: int = TRAINING_MUTANT_COUNT,
+) -> CorpusScore:
+    if not 0 < training_mutant_count < len(mutants):
+        raise ValueError("Need at least one training mutant and one held-out mutant")
+
+    runner = MutationGuidedRunner(toml_parser, mutants)
+    valid_input_count = 0
+    killed_mutants: set[int] = set()
+
+    for inp in inputs:
+        if toml_parser(inp) is not None:
+            valid_input_count += 1
+        runner.run(inp)
+        killed_mutants.update(runner.coverage())
+
+    training_kill_events = sum(
+        runner.mutant_kill_scores[:training_mutant_count]
+    )
+    heldout_kill_events = sum(runner.mutant_kill_scores[training_mutant_count:])
+
+    return CorpusScore(
+        input_count=len(inputs),
+        unique_input_count=len(set(inputs)),
+        valid_input_count=valid_input_count,
+        training_mutants_killed=len(
+            killed_mutants.intersection(range(training_mutant_count))
+        ),
+        training_kill_events=training_kill_events,
+        heldout_mutants_killed=len(
+            killed_mutants.difference(range(training_mutant_count))
+        ),
+        heldout_kill_events=heldout_kill_events,
+    )
+
+
+def write_inputs(output_file: Path, inputs: list[str]) -> Path:
+    output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(
-        "".join(f"{index}: {repr(inp)}\n" for index, inp in enumerate(inputs, start=1)),
+        "".join(f"{index}: {inp!r}\n" for index, inp in enumerate(inputs, 1)),
         encoding="utf-8",
     )
     return output_file
 
 
-def print_input_preview(label: str, inputs):
-    print(f"\n{label} ({len(inputs)} inputs)")
-    for index, inp in enumerate(inputs[:INPUT_PREVIEW_COUNT], start=1):
-        print(f"{index:4d}: {inp!r}")
-    if len(inputs) > INPUT_PREVIEW_COUNT:
-        print(f"... and {len(inputs) - INPUT_PREVIEW_COUNT} more")
+def measure_line_coverage(input_file: Path) -> float:
+    with tempfile.TemporaryDirectory(prefix="toml-fuzz-coverage-") as directory:
+        temporary_path = Path(directory)
+        coverage_file = temporary_path / ".coverage"
+        json_file = temporary_path / "coverage.json"
+        environment = os.environ.copy()
+        environment["COVERAGE_FILE"] = str(coverage_file)
+
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "coverage",
+                "run",
+                "--source=sut.tomli",
+                str(PROJECT_ROOT / "measure_sut.py"),
+                str(input_file.resolve()),
+            ],
+            check=True,
+            cwd=PROJECT_ROOT,
+            env=environment,
+        )
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "coverage",
+                "json",
+                "--data-file",
+                str(coverage_file),
+                "-o",
+                str(json_file),
+            ],
+            check=True,
+            cwd=PROJECT_ROOT,
+            env=environment,
+        )
+        report = json.loads(json_file.read_text(encoding="utf-8"))
+        return float(report["totals"]["percent_covered"])
 
 
-def report_sut_line_coverage(label: str, input_file: Path) -> None:
-    coverage_file = (OUTPUT_DIR / f".coverage.{label.lower()}").resolve()
-    environment = os.environ.copy()
-    environment["COVERAGE_FILE"] = str(coverage_file)
-    project_root = Path(__file__).resolve().parent
-    measure_script = project_root / "measure_sut.py"
+def run_experiments(
+    trials: int,
+    repeats: int,
+    seed: int,
+    output_dir: Path,
+) -> list[dict[str, object]]:
+    if trials < 1:
+        raise ValueError("trials must be positive")
+    if repeats < 1:
+        raise ValueError("repeats must be positive")
 
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "coverage",
-            "run",
-            "--source=sut.tomli",
-            str(measure_script),
-            str(input_file.resolve()),
-        ],
-        check=True,
-        cwd=project_root,
-        env=environment,
+    mutants = load_mutants()
+    if not 0 < TRAINING_MUTANT_COUNT < len(mutants):
+        raise ValueError("The experiment needs both training and held-out mutants")
+    training_mutants = mutants[:TRAINING_MUTANT_COUNT]
+    training_ids = ";".join(
+        f"mutant_{index}" for index in range(1, TRAINING_MUTANT_COUNT + 1)
     )
-    print(f"\n{label} SUT-only line coverage:", flush=True)
-    subprocess.run(
-        [sys.executable, "-m", "coverage", "report", "-m"],
-        check=True,
-        cwd=project_root,
-        env=environment,
+    heldout_ids = ";".join(
+        f"mutant_{index}"
+        for index in range(TRAINING_MUTANT_COUNT + 1, len(mutants) + 1)
     )
 
+    results: list[dict[str, object]] = []
+    inputs_dir = output_dir / "experiment_inputs"
 
-# -------------------------
-# Shared initial seeds
-# -------------------------
-random.seed(12345)
-grammar_fuzzer = ABNFGrammarFuzzer(
-    TOML_GRAMMAR,
-    TOML_CHARACTER_RANGES,  
-    min_nonterminals=3,
-    max_nonterminals=10,
-)
-initial_seeds = [grammar_fuzzer.fuzz() for _ in range(SEED_COUNT)]
+    for repeat in range(repeats):
+        run_seed = seed + repeat
+        initial_seeds = generate_initial_seeds(run_seed)
+
+        for strategy in STRATEGIES:
+            inputs, fuzz_seconds = run_strategy(
+                strategy,
+                initial_seeds,
+                run_seed,
+                trials,
+                training_mutants,
+            )
+            input_file = write_inputs(
+                inputs_dir / f"{strategy}_seed-{run_seed}.txt",
+                inputs,
+            )
+
+            started = time.perf_counter()
+            score = score_corpus(inputs, mutants)
+            scoring_seconds = time.perf_counter() - started
+
+            started = time.perf_counter()
+            line_coverage_pct = measure_line_coverage(input_file)
+            coverage_seconds = time.perf_counter() - started
+
+            results.append(
+                {
+                    "run_seed": run_seed,
+                    "strategy": strategy,
+                    "trials": trials,
+                    "seed_count": SEED_COUNT,
+                    "input_count": score.input_count,
+                    "unique_input_count": score.unique_input_count,
+                    "valid_input_count": score.valid_input_count,
+                    "validity_pct": score.validity_pct,
+                    "training_mutants": training_ids,
+                    "training_mutants_killed": score.training_mutants_killed,
+                    "training_kill_events": score.training_kill_events,
+                    "heldout_mutants": heldout_ids,
+                    "heldout_mutants_killed": score.heldout_mutants_killed,
+                    "heldout_kill_events": score.heldout_kill_events,
+                    "line_coverage_pct": line_coverage_pct,
+                    "fuzz_seconds": fuzz_seconds,
+                    "scoring_seconds": scoring_seconds,
+                    "coverage_seconds": coverage_seconds,
+                    "total_seconds": (
+                        fuzz_seconds + scoring_seconds + coverage_seconds
+                    ),
+                    "inputs_file": str(input_file),
+                }
+            )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    results_file = output_dir / "experiment_results.csv"
+    fieldnames = list(results[0])
+    with results_file.open("w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(results)
+
+    print(f"Results: {results_file}")
+    for result in results:
+        print(
+            f"{result['strategy']:8} seed={result['run_seed']} "
+            f"coverage={result['line_coverage_pct']:.2f}% "
+            f"training={result['training_mutants_killed']}/"
+            f"{TRAINING_MUTANT_COUNT} "
+            f"held-out={result['heldout_mutants_killed']}/"
+            f"{len(mutants) - TRAINING_MUTANT_COUNT} "
+            f"validity={result['validity_pct']:.1f}% "
+            f"time={result['total_seconds']:.2f}s"
+        )
+    return results
 
 
-# -------------------------
-# 1. Grammar-only baseline
-# -------------------------
-random.seed(12345)
-baseline_fuzzer = ABNFGrammarFuzzer(
-    TOML_GRAMMAR,
-    TOML_CHARACTER_RANGES,
-    min_nonterminals=3,
-    max_nonterminals=10,
-)
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Compare grammar-, coverage-, and mutation-guided TOML fuzzing."
+    )
+    parser.add_argument("--trials", type=int, default=2000)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=12345)
+    parser.add_argument("--output-dir", type=Path, default=Path("fuzzing_outputs"))
+    args = parser.parse_args(argv)
 
-# we use the baseline inputs 
-baseline_inputs = [baseline_fuzzer.fuzz() for _ in range(TOTAL_TRIALS)]
+    run_experiments(args.trials, args.repeats, args.seed, args.output_dir)
 
-# -------------------------
-# 2. Greybox fuzzer (seeded)
-# -------------------------
-random.seed(12345)
-runner = MutationGuidedRunner(toml_parser, load_mutants())
-runner1 = FunctionCoverageRunner(toml_parser)
-greybox_fuzzer = GreyboxFuzzer(
-    seeds=initial_seeds,
-    mutator=TomlMutator(),
-    schedule=PowerSchedule(),
-)
-greybox_fuzzer.runs(runner, trials=TOTAL_TRIALS)
-runner.report()
 
-write_inputs("grammar_inputs.txt", baseline_inputs)
-write_inputs("greybox_inputs.txt", greybox_fuzzer.inputs)
-
-campaign_inputs = list(dict.fromkeys(baseline_inputs + greybox_fuzzer.inputs))
-write_inputs("campaign_inputs.txt", campaign_inputs)
-
-print_input_preview("Generated grammar inputs", baseline_inputs)
-print_input_preview("Generated greybox inputs", greybox_fuzzer.inputs)
-
-print("\nGrammar input file:", OUTPUT_DIR / "grammar_inputs.txt")
-print("Greybox input file:", OUTPUT_DIR / "greybox_inputs.txt")
-print("\nCampaign input file:", OUTPUT_DIR / "campaign_inputs.txt")
-
-report_sut_line_coverage("Grammar", OUTPUT_DIR / "grammar_inputs.txt")
-report_sut_line_coverage("Greybox", OUTPUT_DIR / "greybox_inputs.txt")
-report_sut_line_coverage("Combined", OUTPUT_DIR / "campaign_inputs.txt")
-
-for label, inputs in (
-    ("Grammar", baseline_inputs),
-    ("Greybox", greybox_fuzzer.inputs),
-    ("Combined", campaign_inputs),
-):
-    killers = [inp for inp in inputs if kills_mutant(inp)]
-    print(f"{label}: mutant {'killed' if killers else 'survived'}")
-    if killers:
-        print(f"  Example: {killers[0]!r}")
+if __name__ == "__main__":
+    main()
