@@ -10,8 +10,24 @@ Usage:
     greybox.runs(runner, trials=2000)
 """
 
+import math
 from typing import Any, Callable, Tuple
 from fuzzingbook.fuzzingbook.Fuzzer import Runner
+
+
+def outputs_equal(left: Any, right: Any) -> bool:
+    if isinstance(left, float) and isinstance(right, float):
+        if math.isnan(left) and math.isnan(right):
+            return True
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            outputs_equal(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            outputs_equal(a, b) for a, b in zip(left, right)
+        )
+    return left == right
 
 
 class MutationGuidedRunner(Runner):
@@ -88,7 +104,7 @@ class MutationGuidedRunner(Runner):
                     diverged = True
             else:
                 # Both succeeded, compare outputs
-                if original_output != mutant_output:
+                if not outputs_equal(original_output, mutant_output):
                     diverged = True
             
             if diverged:

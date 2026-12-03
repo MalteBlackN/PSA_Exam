@@ -17,6 +17,7 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import GreyboxFuzzer, PowerSchedule
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
 from abnf_to_book import ABNFGrammarFuzzer, TOML_CHARACTER_RANGES, TOML_GRAMMAR
+from generated_sut_mutants import load_generated_mutants
 from mutation_guided_runner import MutationGuidedRunner
 from sut.harness import toml_parser
 from toml_mutator import TomlMutator
@@ -63,7 +64,11 @@ def run_strategy(
     run_seed: int,
     trials: int,
     training_mutants: list[Any],
-) -> tuple[list[str], float]:
+) -> tuple[list[str], float, int | None]:
+    """Return inputs, fuzzing time, and final guided population size (if any).
+
+    The population includes initial seeds retained for distinct feedback sets.
+    """
     random.seed(run_seed)
     started = time.perf_counter()
 
@@ -75,6 +80,7 @@ def run_strategy(
             max_nonterminals=10,
         )
         inputs = [fuzzer.fuzz() for _ in range(trials)]
+        retained_seed_count = None
     else:
         runner = (FunctionCoverageRunner(toml_parser) 
                   if strategy == "coverage" 
@@ -88,8 +94,9 @@ def run_strategy(
     
         fuzzer.runs(runner, trials=trials)
         inputs = list(fuzzer.inputs)
+        retained_seed_count = len(fuzzer.population)
       
-    return inputs, time.perf_counter() - started
+    return inputs, time.perf_counter() - started, retained_seed_count
 
 
 def score_corpus(
@@ -191,16 +198,22 @@ def run_experiments(
     if repeats < 1:
         raise ValueError("repeats must be positive")
 
-    mutants = load_mutants()
-    if not 0 < TRAINING_MUTANT_COUNT < len(mutants):
+    manual_mutants = load_mutants()
+    if not 0 < TRAINING_MUTANT_COUNT < len(manual_mutants):
         raise ValueError("The experiment needs both training and held-out mutants")
-    training_mutants = mutants[:TRAINING_MUTANT_COUNT]
+    generated = load_generated_mutants()
+    generated_training = [mutant for mutant in generated if mutant.group == "training"]
+    generated_heldout = [mutant for mutant in generated if mutant.group == "heldout"]
+    training_mutants = manual_mutants[:TRAINING_MUTANT_COUNT] + generated_training
+    heldout_mutants = manual_mutants[TRAINING_MUTANT_COUNT:] + generated_heldout
+    mutants = training_mutants + heldout_mutants
     training_ids = ";".join(
-        f"mutant_{index}" for index in range(1, TRAINING_MUTANT_COUNT + 1)
+        [f"mutant_{index}" for index in range(1, TRAINING_MUTANT_COUNT + 1)]
+        + [f"generated_{mutant.name}" for mutant in generated_training]
     )
     heldout_ids = ";".join(
-        f"mutant_{index}"
-        for index in range(TRAINING_MUTANT_COUNT + 1, len(mutants) + 1)
+        [f"mutant_{index}" for index in range(TRAINING_MUTANT_COUNT + 1, len(manual_mutants) + 1)]
+        + [f"generated_{mutant.name}" for mutant in generated_heldout]
     )
 
     results: list[dict[str, object]] = []
@@ -211,7 +224,7 @@ def run_experiments(
         initial_seeds = generate_initial_seeds(run_seed)
 
         for strategy in STRATEGIES:
-            inputs, fuzz_seconds = run_strategy(
+            inputs, fuzz_seconds, retained_seed_count = run_strategy(
                 strategy,
                 initial_seeds,
                 run_seed,
@@ -224,7 +237,7 @@ def run_experiments(
             )
 
             started = time.perf_counter()
-            score = score_corpus(inputs, mutants)
+            score = score_corpus(inputs, mutants, len(training_mutants))
             scoring_seconds = time.perf_counter() - started
 
             started = time.perf_counter()
@@ -238,6 +251,7 @@ def run_experiments(
                     "trials": trials,
                     "seed_count": SEED_COUNT,
                     "input_count": score.input_count,
+                    "retained_seed_count": retained_seed_count,
                     "unique_input_count": score.unique_input_count,
                     "valid_input_count": score.valid_input_count,
                     "validity_pct": score.validity_pct,
@@ -268,14 +282,16 @@ def run_experiments(
 
     print(f"Results: {results_file}")
     for result in results:
+        retained = result["retained_seed_count"]
         print(
             f"{result['strategy']:8} seed={result['run_seed']} "
             f"coverage={result['line_coverage_pct']:.2f}% "
             f"training={result['training_mutants_killed']}/"
-            f"{TRAINING_MUTANT_COUNT} "
+            f"{len(training_mutants)} "
             f"held-out={result['heldout_mutants_killed']}/"
-            f"{len(mutants) - TRAINING_MUTANT_COUNT} "
+            f"{len(heldout_mutants)} "
             f"validity={result['validity_pct']:.1f}% "
+            f"retained-seeds={retained if retained is not None else 'n/a'} "
             f"time={result['total_seconds']:.2f}s"
         )
     return results
@@ -286,7 +302,7 @@ def main(argv: list[str] | None = None) -> None:
         description="Compare grammar-, coverage-, and mutation-guided TOML fuzzing."
     )
     parser.add_argument("--trials", type=int, default=2000)
-    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--repeats", type=int, default=20)
     parser.add_argument("--seed", type=int, default=12345)
     parser.add_argument("--output-dir", type=Path, default=Path("fuzzing_outputs"))
     args = parser.parse_args(argv)

@@ -2,3 +2,4 @@
 __pycache__/
 fuzzing_outputs/
 .venv/
+.mutmut-cache/

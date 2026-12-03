@@ -4,7 +4,7 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import GreyboxFuzzer, PowerSchedule
 
 from mutation_guided_runner import MutationGuidedRunner
 from sut.harness import toml_parser
-from tomli_mutants import load_mutants
+from tomli_mutants import MutantParser, load_mutants
 from toml_mutator import TomlMutator
 
 
@@ -34,6 +34,13 @@ class MutationGuidedRunnerTests(unittest.TestCase):
 
         self.assertEqual(self.runner.inputs_tested, 3)
         self.assertGreaterEqual(len(fuzzer.population), 2)
+
+    def test_nan_values_do_not_kill_an_identical_parser(self):
+        runner = MutationGuidedRunner(toml_parser, [MutantParser(toml_parser)])
+        for inp in ("value = nan", "items = [nan, { value = nan }]"):
+            with self.subTest(inp=inp):
+                runner.run(inp)
+                self.assertEqual(runner.coverage(), set())
 
 
 if __name__ == "__main__":

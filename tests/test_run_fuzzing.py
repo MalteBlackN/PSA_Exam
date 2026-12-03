@@ -1,10 +1,40 @@
+import csv
+import io
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
 
-from run_fuzzing import generate_initial_seeds, run_strategy, score_corpus
+from run_fuzzing import generate_initial_seeds, main, run_experiments, run_strategy, score_corpus
+from generated_sut_mutants import load_generated_mutants
+from mutation_guided_runner import MutationGuidedRunner
+from sut.harness import toml_parser
 from tomli_mutants import load_mutants
 
 
 class FuzzingExperimentTests(unittest.TestCase):
+    def test_default_cli_requests_twenty_repetitions(self):
+        with patch("run_fuzzing.run_experiments") as run:
+            main([])
+        self.assertEqual(run.call_args.args[1], 20)
+
+    def test_generated_mutants_are_isolated_and_have_witnesses(self):
+        manifest_path = Path(__file__).resolve().parents[1] / "generated_mutants" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        mutants = load_generated_mutants()
+        self.assertEqual(sum(mutant.group == "training" for mutant in mutants), 5)
+        self.assertEqual(sum(mutant.group == "heldout" for mutant in mutants), 23)
+        for entry, mutant in zip(manifest, mutants):
+            with self.subTest(mutant=mutant.name):
+                self.assertEqual(toml_parser("value = 1"), {"value": 1})
+                self.assertEqual(mutant.loads("invalid = ["), None)
+                runner = MutationGuidedRunner(toml_parser, [mutant])
+                runner.run(entry["witness"])
+                self.assertEqual(runner.coverage(), {0})
+                self.assertEqual(toml_parser("value = 1"), {"value": 1})
+
     def test_corpus_score_separates_training_and_heldout_mutants(self):
         inputs = [
             "enabled = true",
@@ -25,14 +55,55 @@ class FuzzingExperimentTests(unittest.TestCase):
         mutants = load_mutants()
         seeds = generate_initial_seeds(17, count=3)
 
-        first_inputs, _ = run_strategy(
+        first_inputs, _, first_retained = run_strategy(
             "mutation", seeds, run_seed=29, trials=10, training_mutants=mutants[:3]
         )
-        second_inputs, _ = run_strategy(
+        second_inputs, _, second_retained = run_strategy(
             "mutation", seeds, run_seed=29, trials=10, training_mutants=mutants[:3]
         )
 
         self.assertEqual(first_inputs, second_inputs)
+        self.assertEqual(first_retained, second_retained)
+
+    def test_retained_population_is_reported_for_guided_strategies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = io.StringIO()
+            with patch("run_fuzzing.generate_initial_seeds", return_value=["x = 1"] * 2):
+                with patch("run_fuzzing.run_strategy", wraps=run_strategy) as strategy:
+                    with redirect_stdout(output):
+                        results = run_experiments(2, 1, 123, Path(directory))
+
+            self.assertEqual([row["retained_seed_count"] for row in results], [None, 1, 1])
+            self.assertEqual(results[0]["training_mutants"].count("generated_"), 5)
+            self.assertEqual(results[0]["heldout_mutants"].count("generated_"), 23)
+            for call in strategy.call_args_list:
+                training_mutants = call.args[4]
+                self.assertEqual(len(training_mutants), 8)
+                self.assertTrue(all(
+                    getattr(mutant, "group", "training") == "training"
+                    for mutant in training_mutants
+                ))
+            with (Path(directory) / "experiment_results.csv").open(newline="") as file:
+                rows = list(csv.DictReader(file))
+            self.assertEqual([row["retained_seed_count"] for row in rows], ["", "1", "1"])
+            self.assertIn("retained-seeds=n/a", output.getvalue())
+            self.assertEqual(output.getvalue().count("retained-seeds=1"), 2)
+
+    def test_repetitions_use_distinct_seeds_paired_across_strategies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("run_fuzzing.generate_initial_seeds", return_value=["x = 1"]):
+                with patch("run_fuzzing.run_strategy", return_value=(["x = 1"], 0.0, None)):
+                    with patch("run_fuzzing.measure_line_coverage", return_value=0.0):
+                        with redirect_stdout(io.StringIO()):
+                            results = run_experiments(1, 20, 12345, Path(directory))
+
+        self.assertEqual(len(results), 60)
+        for index in range(20):
+            batch = results[index * 3 : (index + 1) * 3]
+            self.assertEqual({row["run_seed"] for row in batch}, {12345 + index})
+            self.assertEqual(
+                {row["strategy"] for row in batch}, {"grammar", "coverage", "mutation"}
+            )
 
 
 if __name__ == "__main__":

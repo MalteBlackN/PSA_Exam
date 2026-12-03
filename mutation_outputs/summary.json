@@ -1,0 +1,56 @@
+{
+  "allow_duplicate_tables": {
+    "killed": true,
+    "killed_by_input_indices": [
+      4,
+      21,
+      43,
+      60,
+      63,
+      85,
+      90,
+      111,
+      122,
+      155,
+      189,
+      191,
+      203,
+      206,
+      230,
+      264,
+      270,
+      317,
+      383,
+      385,
+      417,
+      431,
+      456,
+      458,
+      484,
+      516
+    ]
+  },
+  "allow_duplicate_inline_keys": {
+    "killed": true,
+    "killed_by_input_indices": [
+      11,
+      46,
+      232,
+      242,
+      271,
+      308,
+      343,
+      351,
+      433,
+      486
+    ]
+  },
+  "accept_unclosed_arrays": {
+    "killed": false,
+    "killed_by_input_indices": []
+  },
+  "accept_invalid_values": {
+    "killed": false,
+    "killed_by_input_indices": []
+  }
+}
