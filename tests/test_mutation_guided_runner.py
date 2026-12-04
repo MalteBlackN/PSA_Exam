@@ -1,6 +1,11 @@
 import unittest
 
-from fuzzingbook.fuzzingbook.GreyboxFuzzer import GreyboxFuzzer, PowerSchedule
+from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
+    GreyboxFuzzer,
+    MutationRaritySchedule,
+    PowerSchedule,
+    Seed,
+)
 
 from mutation_guided_runner import MutationGuidedRunner
 from sut.harness import toml_parser
@@ -41,6 +46,18 @@ class MutationGuidedRunnerTests(unittest.TestCase):
             with self.subTest(inp=inp):
                 runner.run(inp)
                 self.assertEqual(runner.coverage(), set())
+    def test_rarity_schedule_favors_seeds_killing_rare_mutants(self):
+        schedule = MutationRaritySchedule([99, 1])
+        frequent_killer = Seed("frequent")
+        frequent_killer.coverage = {0}
+        rare_killer = Seed("rare")
+        rare_killer.coverage = {1}
+        no_kills = Seed("none")
+
+        schedule.assignEnergy([frequent_killer, rare_killer, no_kills])
+
+        self.assertGreater(rare_killer.energy, frequent_killer.energy)
+        self.assertGreater(no_kills.energy, 0)
 
 
 if __name__ == "__main__":

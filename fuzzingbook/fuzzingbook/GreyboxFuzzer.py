@@ -530,6 +530,22 @@ class AFLFastSchedule(PowerSchedule):
         for seed in population:
             seed.energy = 1 / (self.path_frequency[getPathID(seed.coverage)] ** self.exponent)
 
+class MutationRaritySchedule(PowerSchedule):
+    """Favor seeds that kill mutants observed less frequently."""
+
+    def __init__(self, kill_scores: list[int]):
+        super().__init__()
+        self.kill_scores = kill_scores
+
+    def assignEnergy(self, population: Sequence[Seed]) -> None:
+        """Assign energy using the rarity of each seed's killed mutants."""
+        for seed in population:
+            seed.energy = 0.1 + sum(
+                1.0 / (self.kill_scores[mutant_id] + 1) ** 0.5
+                for mutant_id in seed.coverage
+            )
+
+
 class CountingGreyboxFuzzer(GreyboxFuzzer):
     """Count how often individual paths are exercised."""
 
