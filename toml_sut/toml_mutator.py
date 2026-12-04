@@ -95,6 +95,9 @@ class TomlMutator(Mutator):
                 self.mutate_inline_table,
                 self.mutate_table_structure,
                 self.mutate_key_styles,
+                self.mutate_namespace_conflict,
+                self.mutate_inline_table_conflict,
+                self.mutate_incomplete_statement,
             ]
         )
 
@@ -262,3 +265,34 @@ class TomlMutator(Mutator):
             "dotted.key = 3"
         )
         return self._append_block(inp, block)
+
+    def mutate_namespace_conflict(self, inp: str) -> str:
+        """Add conflicting scalar or frozen namespaces."""
+        name = self._unique_name(inp, "conflict")
+        block = random.choice(
+            (
+                f"[{name}]\nvalue = 1\nvalue.child = 2",
+                f"[{name}]\nvalue = 1\n[{name}.value.child]",
+                f"[{name}]\nvalue = {{ child = 1 }}\n[[{name}.value.child]]",
+            )
+        )
+        return self._append_block(inp, block)
+
+    def mutate_inline_table_conflict(self, inp: str) -> str:
+        """Add an inline table that reuses a scalar or frozen namespace."""
+        name = self._unique_name(inp, "conflict")
+        value = random.choice(
+            (
+                "{ item = 1, item.child = 2 }",
+                "{ item = { child = 1 }, item.child = 2 }",
+            )
+        )
+        return self._append_block(inp, f"[{name}]\nvalue = {value}")
+
+    def mutate_incomplete_statement(self, inp: str) -> str:
+        """Add a truncated header or malformed multiline string escape."""
+        name = self._unique_name(inp, "incomplete")
+        ending = random.choice(
+            ("[", f'{name} = """text\\ ', f'{name} = """text\\ x"""')
+        )
+        return self._append_block(inp, "") + ending

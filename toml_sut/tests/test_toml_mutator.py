@@ -1,6 +1,8 @@
 import unittest
+from unittest.mock import patch
 
 from toml_sut.sut.harness import toml_parser
+from toml_sut.sut.tomli import TOMLDecodeError, loads
 from toml_sut.toml_mutator import (
     TOML_ARRAY_MUTATIONS,
     TOML_INLINE_TABLE_MUTATIONS,
@@ -60,6 +62,39 @@ class TomlMutatorTests(unittest.TestCase):
         self.assertEqual(parsed[section_name]["quoted key"], 1)
         self.assertEqual(parsed[section_name]["literal.key"], 2)
         self.assertEqual(parsed[section_name]["dotted"]["key"], 3)
+
+    def test_namespace_conflicts_reject_scalar_and_frozen_parents(self):
+        for index, message in enumerate(
+            ("Cannot overwrite a value", "Cannot overwrite a value", "Cannot mutate immutable namespace")
+        ):
+            with self.subTest(variant=index):
+                with patch("toml_sut.toml_mutator.random.choice", side_effect=lambda options: options[index]):
+                    mutated = self.mutator.mutate_namespace_conflict("[existing]\nvalue = 1")
+                with self.assertRaises(TOMLDecodeError) as error:
+                    loads(mutated)
+                self.assertIn(message, error.exception.msg)
+                self.assertTrue(mutated.startswith("[existing]\nvalue = 1\n"))
+
+    def test_inline_table_conflicts_reject_scalar_and_frozen_parents(self):
+        for index, message in enumerate(
+            ("Cannot overwrite a value", "Cannot mutate immutable namespace")
+        ):
+            with self.subTest(variant=index):
+                with patch("toml_sut.toml_mutator.random.choice", side_effect=lambda options: options[index]):
+                    mutated = self.mutator.mutate_inline_table_conflict("original = 1\n")
+                with self.assertRaises(TOMLDecodeError) as error:
+                    loads(mutated)
+                self.assertIn(message, error.exception.msg)
+                self.assertTrue(mutated.startswith("original = 1\n"))
+
+    def test_incomplete_statements_are_rejected_after_a_valid_prefix(self):
+        for index in range(3):
+            with self.subTest(variant=index):
+                with patch("toml_sut.toml_mutator.random.choice", side_effect=lambda options: options[index]):
+                    mutated = self.mutator.mutate_incomplete_statement("original = 1")
+                self.assertTrue(mutated.startswith("original = 1\n"))
+                with self.assertRaises(TOMLDecodeError):
+                    loads(mutated)
 
 
 if __name__ == "__main__":

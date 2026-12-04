@@ -546,6 +546,20 @@ class MutationRaritySchedule(PowerSchedule):
             )
 
 
+class MutationScoreSchedule(PowerSchedule):
+    """Favor seeds that kill a larger fraction of training mutants."""
+
+    def __init__(self, mutant_count: int):
+        super().__init__()
+        if mutant_count <= 0:
+            raise ValueError("Mutation score scheduling needs training mutants")
+        self.mutant_count = mutant_count
+
+    def assignEnergy(self, population: Sequence[Seed]) -> None:
+        for seed in population:
+            seed.energy = 0.1 + len(seed.coverage) / self.mutant_count
+
+
 class CountingGreyboxFuzzer(GreyboxFuzzer):
     """Count how often individual paths are exercised."""
 

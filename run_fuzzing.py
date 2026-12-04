@@ -18,6 +18,7 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     CountingGreyboxFuzzer,
     GreyboxFuzzer,
     MutationRaritySchedule,
+    MutationScoreSchedule,
 )
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
@@ -28,8 +29,8 @@ from toml_sut.sut.harness import toml_parser
 from toml_sut.toml_mutator import TomlMutator
 from toml_sut.tomli_mutants import load_mutants
 
-Strategy = Literal["grammar", "coverage", "mutation"]
-STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation")
+Strategy = Literal["grammar", "coverage", "mutation", "mutation_score"]
+STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation", "mutation_score")
 SEED_COUNT = 20
 PROJECT_ROOT = Path(__file__).resolve().parent
 
@@ -95,10 +96,14 @@ def run_strategy(
             )
         else:
             runner = MutationGuidedRunner(toml_parser, training_mutants)
+            if strategy == "mutation_score":
+                schedule = MutationScoreSchedule(len(training_mutants))
+            else:
+                schedule = MutationRaritySchedule(runner.mutant_kill_scores)
             fuzzer = GreyboxFuzzer(
                 seeds=seeds,
                 mutator=TomlMutator(),
-                schedule=MutationRaritySchedule(runner.mutant_kill_scores),
+                schedule=schedule,
             )
     
         fuzzer.runs(runner, trials=trials)
@@ -318,7 +323,7 @@ def run_experiments(
     for result in results:
         retained = result["retained_seed_count"]
         print(
-            f"{result['strategy']:8} seed={result['run_seed']} "
+            f"{result['strategy']:14} seed={result['run_seed']} "
             f"coverage={result['line_coverage_pct']:.2f}% "
             f"training={result['training_mutants_killed']}/"
             f"{len(training_mutants)} "

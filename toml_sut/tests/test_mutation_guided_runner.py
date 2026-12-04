@@ -3,6 +3,7 @@ import unittest
 from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     GreyboxFuzzer,
     MutationRaritySchedule,
+    MutationScoreSchedule,
     PowerSchedule,
     Seed,
 )
@@ -58,6 +59,24 @@ class MutationGuidedRunnerTests(unittest.TestCase):
 
         self.assertGreater(rare_killer.energy, frequent_killer.energy)
         self.assertGreater(no_kills.energy, 0)
+
+    def test_score_schedule_favors_seeds_killing_more_mutants(self):
+        schedule = MutationScoreSchedule(4)
+        no_kills = Seed("none")
+        one_kill = Seed("one")
+        one_kill.coverage = {0}
+        two_kills = Seed("two")
+        two_kills.coverage = {0, 1}
+
+        schedule.assignEnergy([no_kills, one_kill, two_kills])
+
+        self.assertAlmostEqual(no_kills.energy, 0.1)
+        self.assertAlmostEqual(one_kill.energy, 0.35)
+        self.assertAlmostEqual(two_kills.energy, 0.6)
+
+    def test_score_schedule_rejects_empty_training_set(self):
+        with self.assertRaises(ValueError):
+            MutationScoreSchedule(0)
 
 
 if __name__ == "__main__":
