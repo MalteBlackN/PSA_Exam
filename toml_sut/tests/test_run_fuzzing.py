@@ -9,6 +9,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from fuzzingbook.fuzzingbook.GreyboxFuzzer import MutationScoreSchedule
+
 from run_fuzzing import (
     generate_initial_seeds,
     main,
@@ -79,15 +81,26 @@ class FuzzingExperimentTests(unittest.TestCase):
         mutants = load_mutants()
         seeds = generate_initial_seeds(17, count=3)
 
-        first_inputs, _, first_retained = run_strategy(
-            "mutation", seeds, run_seed=29, trials=10, training_mutants=mutants[:3]
-        )
-        second_inputs, _, second_retained = run_strategy(
-            "mutation", seeds, run_seed=29, trials=10, training_mutants=mutants[:3]
-        )
+        for strategy in ("mutation", "mutation_score"):
+            with self.subTest(strategy=strategy):
+                first_inputs, _, first_retained = run_strategy(
+                    strategy, seeds, run_seed=29, trials=10, training_mutants=mutants[:3]
+                )
+                second_inputs, _, second_retained = run_strategy(
+                    strategy, seeds, run_seed=29, trials=10, training_mutants=mutants[:3]
+                )
 
-        self.assertEqual(first_inputs, second_inputs)
-        self.assertEqual(first_retained, second_retained)
+                self.assertEqual(first_inputs, second_inputs)
+                self.assertEqual(first_retained, second_retained)
+
+    def test_mutation_score_strategy_uses_training_mutant_count(self):
+        mutants = load_mutants()[:3]
+        with patch("run_fuzzing.MutationScoreSchedule", wraps=MutationScoreSchedule) as schedule:
+            run_strategy(
+                "mutation_score", ["value = 1"], run_seed=29,
+                trials=2, training_mutants=mutants,
+            )
+        schedule.assert_called_once_with(len(mutants))
 
     def test_retained_population_is_reported_for_guided_strategies(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -97,7 +110,7 @@ class FuzzingExperimentTests(unittest.TestCase):
                     with redirect_stdout(output):
                         results = run_experiments(2, 1, 123, Path(directory))
 
-            self.assertEqual([row["retained_seed_count"] for row in results], [None, 1, 1])
+            self.assertEqual([row["retained_seed_count"] for row in results], [None, 1, 1, 1])
             self.assertEqual(results[0]["training_mutants"].count("generated_"), 10)
             self.assertNotIn("mutant_1", results[0]["training_mutants"])
             self.assertEqual(results[0]["heldout_mutants"].count("generated_"), 17)
@@ -114,9 +127,9 @@ class FuzzingExperimentTests(unittest.TestCase):
                 ))
             with (Path(directory) / "experiment_results.csv").open(newline="") as file:
                 rows = list(csv.DictReader(file))
-            self.assertEqual([row["retained_seed_count"] for row in rows], ["", "1", "1"])
+            self.assertEqual([row["retained_seed_count"] for row in rows], ["", "1", "1", "1"])
             self.assertIn("retained-seeds=n/a", output.getvalue())
-            self.assertEqual(output.getvalue().count("retained-seeds=1"), 2)
+            self.assertEqual(output.getvalue().count("retained-seeds=1"), 3)
 
     def test_repetitions_use_distinct_seeds_paired_across_strategies(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -126,12 +139,13 @@ class FuzzingExperimentTests(unittest.TestCase):
                         with redirect_stdout(io.StringIO()):
                             results = run_experiments(1, 20, 12345, Path(directory))
 
-        self.assertEqual(len(results), 60)
+        self.assertEqual(len(results), 80)
         for index in range(20):
-            batch = results[index * 3 : (index + 1) * 3]
+            batch = results[index * 4 : (index + 1) * 4]
             self.assertEqual({row["run_seed"] for row in batch}, {12345 + index})
             self.assertEqual(
-                {row["strategy"] for row in batch}, {"grammar", "coverage", "mutation"}
+                [row["strategy"] for row in batch],
+                ["grammar", "coverage", "mutation", "mutation_score"],
             )
 
     def test_line_coverage_writes_an_html_report_when_requested(self):

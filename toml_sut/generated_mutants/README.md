@@ -21,6 +21,13 @@ included in the CSV. Manual mutants model broad output changes (such as
 flipping booleans); their usefulness as realistic faults is uncertain, so
 interpret the combined held-out score with that limitation in mind.
 
+The experiment runs grammar, coverage, mutation rarity (`mutation`), and
+mutation score (`mutation_score`) strategies. Both mutation strategies use
+the same runner, mutator, and seed-retention rule: the first input for each
+distinct training-mutant kill set is retained. The score scheduler assigns
+each retained seed energy `0.1 + mutants_killed / training_mutant_count`;
+the baseline gives seeds that kill no mutants a chance to be selected.
+
 The selection is manual, not a random sample, and some held-out mutants affect
 the same functions or features as training mutants. Some were also used in
 earlier experiments, so the held-out group is not a fresh test set for
