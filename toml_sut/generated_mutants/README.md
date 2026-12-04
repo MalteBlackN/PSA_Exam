@@ -28,6 +28,13 @@ distinct training-mutant kill set is retained. The score scheduler assigns
 each retained seed energy `0.1 + mutants_killed / training_mutant_count`;
 the baseline gives seeds that kill no mutants a chance to be selected.
 
+All guided strategies share `TomlMutator`. In addition to valid TOML-focused
+mutations, it can append namespace conflicts, conflicting inline-table keys,
+and incomplete statements to exercise parser error handling. These operations
+do not guarantee the new part is reached if the existing input is already
+invalid. Results from before these operators were added use a different
+mutator and should be compared accordingly.
+
 The selection is manual, not a random sample, and some held-out mutants affect
 the same functions or features as training mutants. Some were also used in
 earlier experiments, so the held-out group is not a fresh test set for
