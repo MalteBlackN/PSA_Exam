@@ -160,6 +160,6 @@ class ABNFGrammarFuzzer(GrammarFuzzer):
         return super().expand_node(node)
 
 
-_GRAMMAR_PATH = Path(__file__).with_name("toml.abnf")
+_GRAMMAR_PATH = Path(__file__).resolve().parent / "toml_sut" / "toml.abnf"
 with _GRAMMAR_PATH.open(encoding="ascii") as grammar_file:
     TOML_GRAMMAR, TOML_CHARACTER_RANGES = abnf_to_fuzzingbook(grammar_file.read())

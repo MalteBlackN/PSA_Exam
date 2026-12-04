@@ -22,11 +22,11 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
 from abnf_to_book import ABNFGrammarFuzzer, TOML_CHARACTER_RANGES, TOML_GRAMMAR
-from generated_sut_mutants import load_generated_mutants
+from toml_sut.generated_sut_mutants import load_generated_mutants
 from mutation_guided_runner import MutationGuidedRunner
-from sut.harness import toml_parser
-from toml_mutator import TomlMutator
-from tomli_mutants import load_mutants
+from toml_sut.sut.harness import toml_parser
+from toml_sut.toml_mutator import TomlMutator
+from toml_sut.tomli_mutants import load_mutants
 
 Strategy = Literal["grammar", "coverage", "mutation"]
 STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation")
@@ -172,7 +172,7 @@ def measure_line_coverage(
                 "-m",
                 "coverage",
                 "run",
-                "--source=sut.tomli",
+                "--source=toml_sut.sut.tomli",
                 str(PROJECT_ROOT / "measure_sut.py"),
                 str(input_file.resolve()),
             ],

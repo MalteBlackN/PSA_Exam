@@ -1,8 +1,8 @@
 from typing import Any, Callable
 from unittest.mock import patch
 
-from sut.harness import toml_parser
-from sut.tomli import _parser
+from toml_sut.sut.harness import toml_parser
+from toml_sut.sut.tomli import _parser
 
 
 def mutant_toml_parser(inp: str):

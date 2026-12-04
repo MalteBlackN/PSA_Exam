@@ -15,7 +15,7 @@ To generate a standalone report from an existing input corpus:
 
 ```powershell
 python -m coverage erase
-python -m coverage run --source=sut.tomli measure_sut.py fuzzing_outputs/greybox_inputs.txt
+python -m coverage run --source=toml_sut.sut.tomli measure_sut.py fuzzing_outputs/greybox_inputs.txt
 python -m coverage report -m
 python -m coverage html --directory .\htmlcov
 Start-Process .\htmlcov\index.html

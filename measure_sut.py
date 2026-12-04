@@ -2,7 +2,7 @@ import ast
 import sys
 from pathlib import Path
 
-from sut.harness import toml_parser
+from toml_sut.sut.harness import toml_parser
 
 for filename in sys.argv[1:]:
     for record in Path(filename).read_text(encoding="utf-8").splitlines():

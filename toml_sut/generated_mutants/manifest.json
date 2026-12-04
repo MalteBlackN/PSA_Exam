@@ -1,0 +1,191 @@
+[
+  {
+    "name": "empty_array",
+    "group": "training",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomli._parser.x_parse_array__mutmut_14",
+    "witness": "value = []"
+  },
+  {
+    "name": "comment_marker",
+    "group": "training",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomli._parser.x_skip_comment__mutmut_4",
+    "witness": "value = 1 # comment"
+  },
+  {
+    "name": "basic_string_escape",
+    "group": "heldout",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomli._parser.x_parse_basic_str__mutmut_38",
+    "witness": "value = \"one\\ntwo\""
+  },
+  {
+    "name": "duplicate_table",
+    "group": "training",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomli._parser.x_create_dict_rule__mutmut_16",
+    "witness": "[a]\n[a]"
+  },
+  {
+    "name": "array_separator",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomli._parser.x_parse_array__mutmut_40",
+    "witness": "value = [1, 2]"
+  },
+  {
+    "name": "unicode_upper_boundary",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomli._parser.x_is_unicode_scalar_value__mutmut_8",
+    "witness": "value = \"\\U0010FFFF\""
+  },
+  {
+    "name": "inline_table_key_check",
+    "group": "training",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomli._parser.x_parse_inline_table__mutmut_58",
+    "witness": "value = { key = 1 }"
+  },
+  {
+    "name": "key_value_uniqueness",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomli._parser.x_key_value_rule__mutmut_60",
+    "witness": "value = 1"
+  },
+  {
+    "name": "multiline_escape_inversion",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomli._parser.x_parse_basic_str_escape__mutmut_9",
+    "witness": "value = \"\"\"a\\\n  b\"\"\""
+  },
+  {
+    "name": "table_delimiter_inversion",
+    "group": "training",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomli._parser.x_create_dict_rule__mutmut_48",
+    "witness": "[section]"
+  },
+  {
+    "name": "repeated_array_table",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomli._parser.x\u01c1NestedDict\u01c1append_nest_to_list__mutmut_10",
+    "witness": "[[items]]\nvalue = 1\n[[items]]\nvalue = 2"
+  },
+  {
+    "name": "unicode_scalar_inversion",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomli._parser.x_parse_hex_char__mutmut_24",
+    "witness": "value = \"\\u0041\""
+  },
+  {
+    "name": "unicode_escape_base",
+    "group": "training",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomli._parser.x_parse_hex_char__mutmut_23",
+    "witness": "value = \"\\u0041\""
+  },
+  {
+    "name": "array_offset",
+    "group": "heldout",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomli._parser.x_parse_array__mutmut_3",
+    "witness": "value = [1]"
+  },
+  {
+    "name": "boolean_offset",
+    "group": "heldout",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomli._parser.x_parse_value__mutmut_54",
+    "witness": "value = true\nnext = 1"
+  },
+  {
+    "name": "dotted_keys",
+    "group": "training",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomli._parser.x_parse_key__mutmut_15",
+    "witness": "a.b = 1"
+  },
+  {
+    "name": "local_time",
+    "group": "heldout",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomli._parser.x_parse_value__mutmut_108",
+    "witness": "value = 07:32:00"
+  },
+  {
+    "name": "inline_value_none",
+    "group": "heldout",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomli._parser.x_parse_inline_table__mutmut_65",
+    "witness": "value = { key = 1 }"
+  },
+  {
+    "name": "dotted_key_replacement",
+    "group": "heldout",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomli._parser.x_parse_key__mutmut_34",
+    "witness": "a.b = 1"
+  },
+  {
+    "name": "string_prefix_replacement",
+    "group": "heldout",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomli._parser.x_parse_basic_str__mutmut_39",
+    "witness": "value = \"a\\nb\\tc\""
+  },
+  {
+    "name": "string_escape_replacement",
+    "group": "training",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomli._parser.x_parse_basic_str__mutmut_46",
+    "witness": "value = \"a\\nb\""
+  },
+  {
+    "name": "date_offset",
+    "group": "training",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomli._parser.x_parse_value__mutmut_96",
+    "witness": "value = 1979-05-27"
+  },
+  {
+    "name": "array_element_none",
+    "group": "heldout",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomli._parser.x_parse_array__mutmut_27",
+    "witness": "value = [1, 2]"
+  },
+  {
+    "name": "inline_offset_argument",
+    "group": "heldout",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomli._parser.x_parse_inline_table__mutmut_14",
+    "witness": "value = {}"
+  },
+  {
+    "name": "comment_at_eof",
+    "group": "training",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomli._parser.x_skip_comment__mutmut_18",
+    "witness": "value = 1 # comment"
+  },
+  {
+    "name": "singleline_continuation",
+    "group": "heldout",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomli._parser.x_parse_one_line_basic_str__mutmut_10",
+    "witness": "value = \"hello\""
+  },
+  {
+    "name": "boolean_value_flip",
+    "group": "heldout",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomli._parser.x_parse_value__mutmut_55",
+    "witness": "value = true"
+  }
+]
