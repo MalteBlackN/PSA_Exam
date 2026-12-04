@@ -26,7 +26,6 @@ from tomli_mutants import load_mutants
 Strategy = Literal["grammar", "coverage", "mutation"]
 STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation")
 SEED_COUNT = 20
-TRAINING_MUTANT_COUNT = 3
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 
@@ -102,7 +101,7 @@ def run_strategy(
 def score_corpus(
     inputs: list[str],
     mutants: list[Any],
-    training_mutant_count: int = TRAINING_MUTANT_COUNT,
+    training_mutant_count: int,
 ) -> CorpusScore:
     if not 0 < training_mutant_count < len(mutants):
         raise ValueError("Need at least one training mutant and one held-out mutant")
@@ -199,20 +198,18 @@ def run_experiments(
         raise ValueError("repeats must be positive")
 
     manual_mutants = load_mutants()
-    if not 0 < TRAINING_MUTANT_COUNT < len(manual_mutants):
-        raise ValueError("The experiment needs both training and held-out mutants")
     generated = load_generated_mutants()
-    generated_training = [mutant for mutant in generated if mutant.group == "training"]
+    training_mutants = [mutant for mutant in generated if mutant.group == "training"]
     generated_heldout = [mutant for mutant in generated if mutant.group == "heldout"]
-    training_mutants = manual_mutants[:TRAINING_MUTANT_COUNT] + generated_training
-    heldout_mutants = manual_mutants[TRAINING_MUTANT_COUNT:] + generated_heldout
+    if not training_mutants or not generated_heldout:
+        raise ValueError("The experiment needs generated training and held-out mutants")
+    heldout_mutants = manual_mutants + generated_heldout
     mutants = training_mutants + heldout_mutants
     training_ids = ";".join(
-        [f"mutant_{index}" for index in range(1, TRAINING_MUTANT_COUNT + 1)]
-        + [f"generated_{mutant.name}" for mutant in generated_training]
+        f"generated_{mutant.name}" for mutant in training_mutants
     )
     heldout_ids = ";".join(
-        [f"mutant_{index}" for index in range(TRAINING_MUTANT_COUNT + 1, len(manual_mutants) + 1)]
+        [f"mutant_{index}" for index in range(1, len(manual_mutants) + 1)]
         + [f"generated_{mutant.name}" for mutant in generated_heldout]
     )
 
@@ -302,7 +299,7 @@ def main(argv: list[str] | None = None) -> None:
         description="Compare grammar-, coverage-, and mutation-guided TOML fuzzing."
     )
     parser.add_argument("--trials", type=int, default=2000)
-    parser.add_argument("--repeats", type=int, default=20)
+    parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=12345)
     parser.add_argument("--output-dir", type=Path, default=Path("fuzzing_outputs"))
     args = parser.parse_args(argv)

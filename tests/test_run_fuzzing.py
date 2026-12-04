@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import unittest
+from collections import Counter
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -15,17 +16,31 @@ from tomli_mutants import load_mutants
 
 
 class FuzzingExperimentTests(unittest.TestCase):
-    def test_default_cli_requests_twenty_repetitions(self):
+    def test_default_cli_requests_three_repetitions(self):
         with patch("run_fuzzing.run_experiments") as run:
             main([])
-        self.assertEqual(run.call_args.args[1], 20)
+        self.assertEqual(run.call_args.args[1], 3)
 
     def test_generated_mutants_are_isolated_and_have_witnesses(self):
         manifest_path = Path(__file__).resolve().parents[1] / "generated_mutants" / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         mutants = load_generated_mutants()
-        self.assertEqual(sum(mutant.group == "training" for mutant in mutants), 5)
-        self.assertEqual(sum(mutant.group == "heldout" for mutant in mutants), 23)
+        self.assertEqual(sum(mutant.group == "training" for mutant in mutants), 10)
+        self.assertEqual(sum(mutant.group == "heldout" for mutant in mutants), 17)
+        self.assertEqual(len({entry["mutmut_id"] for entry in manifest}), len(manifest))
+        type_counts = Counter(entry["mutation_type"] for entry in manifest)
+        training_counts = Counter(
+            entry["mutation_type"] for entry in manifest if entry["group"] == "training"
+        )
+        heldout_counts = Counter(
+            entry["mutation_type"] for entry in manifest if entry["group"] == "heldout"
+        )
+        self.assertEqual(len(type_counts), 9)
+        self.assertEqual(set(type_counts.values()), {3})
+        self.assertEqual(set(training_counts), set(type_counts))
+        self.assertEqual(set(heldout_counts), set(type_counts))
+        self.assertEqual(sorted(training_counts.values()), [1] * 8 + [2])
+        self.assertEqual(sorted(heldout_counts.values()), [1] + [2] * 8)
         for entry, mutant in zip(manifest, mutants):
             with self.subTest(mutant=mutant.name):
                 self.assertEqual(toml_parser("value = 1"), {"value": 1})
@@ -43,7 +58,7 @@ class FuzzingExperimentTests(unittest.TestCase):
             "items = [1, 2]",
         ]
 
-        score = score_corpus(inputs, load_mutants())
+        score = score_corpus(inputs, load_mutants(), 3)
 
         self.assertEqual(score.input_count, 4)
         self.assertEqual(score.unique_input_count, 4)
@@ -74,13 +89,18 @@ class FuzzingExperimentTests(unittest.TestCase):
                         results = run_experiments(2, 1, 123, Path(directory))
 
             self.assertEqual([row["retained_seed_count"] for row in results], [None, 1, 1])
-            self.assertEqual(results[0]["training_mutants"].count("generated_"), 5)
-            self.assertEqual(results[0]["heldout_mutants"].count("generated_"), 23)
+            self.assertEqual(results[0]["training_mutants"].count("generated_"), 10)
+            self.assertNotIn("mutant_1", results[0]["training_mutants"])
+            self.assertEqual(results[0]["heldout_mutants"].count("generated_"), 17)
+            self.assertTrue(all(
+                f"mutant_{index}" in results[0]["heldout_mutants"].split(";")
+                for index in range(1, 6)
+            ))
             for call in strategy.call_args_list:
                 training_mutants = call.args[4]
-                self.assertEqual(len(training_mutants), 8)
+                self.assertEqual(len(training_mutants), 10)
                 self.assertTrue(all(
-                    getattr(mutant, "group", "training") == "training"
+                    mutant.group == "training"
                     for mutant in training_mutants
                 ))
             with (Path(directory) / "experiment_results.csv").open(newline="") as file:
