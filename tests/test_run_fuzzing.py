@@ -1,6 +1,14 @@
+import tempfile
 import unittest
+from pathlib import Path
 
-from run_fuzzing import generate_initial_seeds, run_strategy, score_corpus
+from run_fuzzing import (
+    generate_initial_seeds,
+    measure_line_coverage,
+    run_strategy,
+    score_corpus,
+    write_inputs,
+)
 from tomli_mutants import load_mutants
 
 
@@ -33,6 +41,19 @@ class FuzzingExperimentTests(unittest.TestCase):
         )
 
         self.assertEqual(first_inputs, second_inputs)
+
+    def test_line_coverage_writes_an_html_report_when_requested(self):
+        inputs = ["enabled = true", "value = 1"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            input_file = write_inputs(root / "inputs.txt", inputs)
+            html_dir = root / "coverage_html"
+
+            coverage_pct = measure_line_coverage(input_file, html_dir)
+
+            self.assertGreater(coverage_pct, 0)
+            self.assertTrue((html_dir / "index.html").is_file())
+            self.assertGreater(len(list(html_dir.glob("*.html"))), 1)
 
 
 if __name__ == "__main__":

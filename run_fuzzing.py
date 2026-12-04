@@ -13,7 +13,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from fuzzingbook.fuzzingbook.GreyboxFuzzer import GreyboxFuzzer, PowerSchedule
+from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
+    AFLFastSchedule,
+    CountingGreyboxFuzzer,
+    GreyboxFuzzer,
+    MutationRaritySchedule,
+)
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
 from abnf_to_book import ABNFGrammarFuzzer, TOML_CHARACTER_RANGES, TOML_GRAMMAR
@@ -75,20 +80,29 @@ def run_strategy(
             max_nonterminals=10,
         )
         inputs = [fuzzer.fuzz() for _ in range(trials)]
+      
     else:
-        runner = (FunctionCoverageRunner(toml_parser) 
-                  if strategy == "coverage" 
-                  else MutationGuidedRunner(toml_parser, training_mutants))
-        
-        fuzzer = GreyboxFuzzer(
+        if strategy == "coverage":
+            runner = FunctionCoverageRunner(toml_parser)
+            fuzzer = CountingGreyboxFuzzer(
                 seeds=seeds,
                 mutator=TomlMutator(),
-                schedule=PowerSchedule(),
-                )
+                schedule=AFLFastSchedule(2),
+            )
+        else:
+            runner = MutationGuidedRunner(toml_parser, training_mutants)
+            fuzzer = GreyboxFuzzer(
+                seeds=seeds,
+                mutator=TomlMutator(),
+                schedule=MutationRaritySchedule(runner.mutant_kill_scores),
+            )
     
         fuzzer.runs(runner, trials=trials)
         inputs = list(fuzzer.inputs)
-      
+        print(f"--- {strategy} seed={run_seed} ---")
+        for i, inp in enumerate(inputs[20:30], 20):
+            print(f"input-{i}: {inp!r}")
+        print(f"population: {len(fuzzer.population)}")
     return inputs, time.perf_counter() - started
 
 
@@ -139,7 +153,10 @@ def write_inputs(output_file: Path, inputs: list[str]) -> Path:
     return output_file
 
 
-def measure_line_coverage(input_file: Path) -> float:
+def measure_line_coverage(
+    input_file: Path,
+    html_output_dir: Path | None = None,
+) -> float:
     with tempfile.TemporaryDirectory(prefix="toml-fuzz-coverage-") as directory:
         temporary_path = Path(directory)
         coverage_file = temporary_path / ".coverage"
@@ -177,6 +194,22 @@ def measure_line_coverage(input_file: Path) -> float:
             env=environment,
         )
         report = json.loads(json_file.read_text(encoding="utf-8"))
+        if html_output_dir is not None:
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "coverage",
+                    "html",
+                    "--data-file",
+                    str(coverage_file),
+                    "--directory",
+                    str(html_output_dir.resolve()),
+                ],
+                check=True,
+                cwd=PROJECT_ROOT,
+                env=environment,
+            )
         return float(report["totals"]["percent_covered"])
 
 
@@ -218,6 +251,7 @@ def run_experiments(
                 trials,
                 training_mutants,
             )
+
             input_file = write_inputs(
                 inputs_dir / f"{strategy}_seed-{run_seed}.txt",
                 inputs,
@@ -228,7 +262,13 @@ def run_experiments(
             scoring_seconds = time.perf_counter() - started
 
             started = time.perf_counter()
-            line_coverage_pct = measure_line_coverage(input_file)
+            coverage_html_dir = (
+                output_dir / "coverage_html" / f"{strategy}_seed-{run_seed}"
+            )
+            line_coverage_pct = measure_line_coverage(
+                input_file,
+                html_output_dir=coverage_html_dir,
+            )
             coverage_seconds = time.perf_counter() - started
 
             results.append(
@@ -255,6 +295,7 @@ def run_experiments(
                         fuzz_seconds + scoring_seconds + coverage_seconds
                     ),
                     "inputs_file": str(input_file),
+                    "coverage_html_file": str(coverage_html_dir / "index.html"),
                 }
             )
 
