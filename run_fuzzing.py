@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 import os
 import random
 import subprocess
@@ -17,8 +18,11 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     AFLFastSchedule,
     CountingGreyboxFuzzer,
     GreyboxFuzzer,
+    Mutator,
     MutationRaritySchedule,
     MutationScoreSchedule,
+    MutationValiditySchedule,
+    PowerSchedule,
 )
 from fuzzingbook.fuzzingbook.MutationFuzzer import FunctionCoverageRunner
 
@@ -27,10 +31,17 @@ from toml_sut.generated_sut_mutants import load_generated_mutants
 from mutation_guided_runner import MutationGuidedRunner
 from toml_sut.sut.harness import toml_parser
 from toml_sut.toml_mutator import TomlMutator
-from toml_sut.tomli_mutants import load_mutants
 
-Strategy = Literal["grammar", "coverage", "mutation", "mutation_score"]
-STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation", "mutation_score")
+Strategy = Literal[
+    "grammar", "coverage", "coverage_uniform", "coverage_base", "coverage_base_uniform",
+    "mutation", "mutation_uniform",
+    "mutation_score", "mutation_validity", "mutation_base", "mutation_base_uniform",
+]
+STRATEGIES: tuple[Strategy, ...] = (
+    "grammar", "coverage", "coverage_uniform", "coverage_base", "coverage_base_uniform",
+    "mutation", "mutation_uniform",
+    "mutation_score", "mutation_validity", "mutation_base", "mutation_base_uniform",
+)
 SEED_COUNT = 20
 PROJECT_ROOT = Path(__file__).resolve().parent
 
@@ -69,6 +80,7 @@ def run_strategy(
     run_seed: int,
     trials: int,
     training_mutants: list[Any],
+    time_budget_seconds: float | None = None,
 ) -> tuple[list[str], float, int | None]:
     """Return inputs, fuzzing time, and final guided population size (if any).
 
@@ -84,32 +96,59 @@ def run_strategy(
             min_nonterminals=3,
             max_nonterminals=10,
         )
-        inputs = [fuzzer.fuzz() for _ in range(trials)]
+        if time_budget_seconds is None:
+            inputs = [fuzzer.fuzz() for _ in range(trials)]
+        else:
+            inputs = []
+            while time.perf_counter() - started < time_budget_seconds:
+                inp = fuzzer.fuzz()
+                toml_parser(inp)
+                inputs.append(inp)
         retained_seed_count = None
     else:
-        if strategy == "coverage":
+        if strategy in ("coverage", "coverage_uniform", "coverage_base", "coverage_base_uniform"):
             runner = FunctionCoverageRunner(toml_parser)
             fuzzer = CountingGreyboxFuzzer(
                 seeds=seeds,
-                mutator=TomlMutator(),
-                schedule=AFLFastSchedule(2),
+                mutator=Mutator() if strategy in ("coverage_base", "coverage_base_uniform") else TomlMutator(),
+                schedule=PowerSchedule() if strategy in ("coverage_uniform", "coverage_base_uniform") else AFLFastSchedule(2),
             )
         else:
-            runner = MutationGuidedRunner(toml_parser, training_mutants)
-            if strategy == "mutation_score":
-                schedule = MutationScoreSchedule(len(training_mutants))
+            if strategy == "mutation_validity":
+                input_validity: dict[str, bool] = {}
+
+                def recording_toml_parser(inp: str) -> Any:
+                    input_validity[inp] = False
+                    result = toml_parser(inp)
+                    input_validity[inp] = result is not None
+                    return result
+
+                runner = MutationGuidedRunner(recording_toml_parser, training_mutants)
+                schedule = MutationValiditySchedule(len(training_mutants), input_validity)
             else:
-                schedule = MutationRaritySchedule(runner.mutant_kill_scores)
+                runner = MutationGuidedRunner(toml_parser, training_mutants)
+                if strategy == "mutation_score":
+                    schedule = MutationScoreSchedule(len(training_mutants))
+                elif strategy in ("mutation_uniform", "mutation_base_uniform"):
+                    schedule = PowerSchedule()
+                else:
+                    schedule = MutationRaritySchedule(runner.mutant_kill_scores)
             fuzzer = GreyboxFuzzer(
                 seeds=seeds,
-                mutator=TomlMutator(),
+                mutator=Mutator() if strategy in ("mutation_base", "mutation_base_uniform") else TomlMutator(),
                 schedule=schedule,
             )
     
-        fuzzer.runs(runner, trials=trials)
+        if time_budget_seconds is None:
+            fuzzer.runs(runner, trials=trials)
+        else:
+            while time.perf_counter() - started < time_budget_seconds:
+                fuzzer.run(runner)
         inputs = list(fuzzer.inputs)
         retained_seed_count = len(fuzzer.population)
-      
+
+    if time_budget_seconds is not None and not inputs:
+        raise ValueError(f"No inputs completed within the time budget for {strategy}")
     return inputs, time.perf_counter() - started, retained_seed_count
 
 
@@ -124,13 +163,13 @@ def score_corpus(
     runner = MutationGuidedRunner(toml_parser, mutants)
     valid_input_count = 0
     killed_mutants: set[int] = set()
-
     for inp in inputs:
         if toml_parser(inp) is not None:
             valid_input_count += 1
         runner.run(inp)
         killed_mutants.update(runner.coverage())
-
+    training_killed = len(killed_mutants.intersection(range(training_mutant_count)))
+    heldout_killed = len(killed_mutants) - training_killed
     training_kill_events = sum(
         runner.mutant_kill_scores[:training_mutant_count]
     )
@@ -140,13 +179,9 @@ def score_corpus(
         input_count=len(inputs),
         unique_input_count=len(set(inputs)),
         valid_input_count=valid_input_count,
-        training_mutants_killed=len(
-            killed_mutants.intersection(range(training_mutant_count))
-        ),
+        training_mutants_killed=training_killed,
         training_kill_events=training_kill_events,
-        heldout_mutants_killed=len(
-            killed_mutants.difference(range(training_mutant_count))
-        ),
+        heldout_mutants_killed=heldout_killed,
         heldout_kill_events=heldout_kill_events,
     )
 
@@ -225,27 +260,32 @@ def run_experiments(
     repeats: int,
     seed: int,
     output_dir: Path,
+    strategies: tuple[Strategy, ...] = STRATEGIES,
+    time_budget_seconds: float | None = None,
 ) -> list[dict[str, object]]:
     if trials < 1:
         raise ValueError("trials must be positive")
     if repeats < 1:
         raise ValueError("repeats must be positive")
+    if time_budget_seconds is not None and (
+        not math.isfinite(time_budget_seconds) or time_budget_seconds <= 0
+    ):
+        raise ValueError("Time budget must be a positive, finite number")
+    if not strategies or any(strategy not in STRATEGIES for strategy in strategies):
+        raise ValueError("Choose at least one supported strategy")
+    if len(set(strategies)) != len(strategies):
+        raise ValueError("Strategies must not contain duplicates")
 
-    manual_mutants = load_mutants()
     generated = load_generated_mutants()
     training_mutants = [mutant for mutant in generated if mutant.group == "training"]
-    generated_heldout = [mutant for mutant in generated if mutant.group == "heldout"]
-    if not training_mutants or not generated_heldout:
+    heldout_mutants = [mutant for mutant in generated if mutant.group == "heldout"]
+    if not training_mutants or not heldout_mutants:
         raise ValueError("The experiment needs generated training and held-out mutants")
-    heldout_mutants = manual_mutants + generated_heldout
     mutants = training_mutants + heldout_mutants
     training_ids = ";".join(
         f"generated_{mutant.name}" for mutant in training_mutants
     )
-    heldout_ids = ";".join(
-        [f"mutant_{index}" for index in range(1, len(manual_mutants) + 1)]
-        + [f"generated_{mutant.name}" for mutant in generated_heldout]
-    )
+    heldout_ids = ";".join(f"generated_{mutant.name}" for mutant in heldout_mutants)
 
     results: list[dict[str, object]] = []
     inputs_dir = output_dir / "experiment_inputs"
@@ -254,13 +294,14 @@ def run_experiments(
         run_seed = seed + repeat
         initial_seeds = generate_initial_seeds(run_seed)
 
-        for strategy in STRATEGIES:
+        for strategy in strategies:
             inputs, fuzz_seconds, retained_seed_count = run_strategy(
                 strategy,
                 initial_seeds,
                 run_seed,
                 trials,
                 training_mutants,
+                time_budget_seconds,
             )
 
             input_file = write_inputs(
@@ -271,7 +312,6 @@ def run_experiments(
             started = time.perf_counter()
             score = score_corpus(inputs, mutants, len(training_mutants))
             scoring_seconds = time.perf_counter() - started
-
             started = time.perf_counter()
             coverage_html_dir = (
                 output_dir / "coverage_html" / f"{strategy}_seed-{run_seed}"
@@ -286,7 +326,7 @@ def run_experiments(
                 {
                     "run_seed": run_seed,
                     "strategy": strategy,
-                    "trials": trials,
+                    "trials": trials if time_budget_seconds is None else None,
                     "seed_count": SEED_COUNT,
                     "input_count": score.input_count,
                     "retained_seed_count": retained_seed_count,
@@ -299,6 +339,7 @@ def run_experiments(
                     "heldout_mutants": heldout_ids,
                     "heldout_mutants_killed": score.heldout_mutants_killed,
                     "heldout_kill_events": score.heldout_kill_events,
+                    "generated_heldout_mutants_killed": score.heldout_mutants_killed,
                     "line_coverage_pct": line_coverage_pct,
                     "fuzz_seconds": fuzz_seconds,
                     "scoring_seconds": scoring_seconds,
@@ -310,6 +351,8 @@ def run_experiments(
                     "coverage_html_file": str(coverage_html_dir / "index.html"),
                 }
             )
+            if time_budget_seconds is not None:
+                results[-1]["time_budget_seconds"] = time_budget_seconds
 
     output_dir.mkdir(parents=True, exist_ok=True)
     results_file = output_dir / "experiment_results.csv"
@@ -318,12 +361,16 @@ def run_experiments(
         writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(results)
-
     print(f"Results: {results_file}")
     for result in results:
         retained = result["retained_seed_count"]
+        timing = (
+            f"fuzz-time={result['fuzz_seconds']:.2f}s total-time={result['total_seconds']:.2f}s"
+            if time_budget_seconds is not None
+            else f"time={result['total_seconds']:.2f}s"
+        )
         print(
-            f"{result['strategy']:14} seed={result['run_seed']} "
+            f"{result['strategy']:17} seed={result['run_seed']} "
             f"coverage={result['line_coverage_pct']:.2f}% "
             f"training={result['training_mutants_killed']}/"
             f"{len(training_mutants)} "
@@ -331,7 +378,7 @@ def run_experiments(
             f"{len(heldout_mutants)} "
             f"validity={result['validity_pct']:.1f}% "
             f"retained-seeds={retained if retained is not None else 'n/a'} "
-            f"time={result['total_seconds']:.2f}s"
+            f"{timing}"
         )
     return results
 
@@ -340,13 +387,26 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Compare grammar-, coverage-, and mutation-guided TOML fuzzing."
     )
-    parser.add_argument("--trials", type=int, default=2000)
+    budget = parser.add_mutually_exclusive_group()
+    budget.add_argument("--trials", type=int, default=2000)
+    budget.add_argument("--time-budget", type=float, help="Fuzzing seconds per run")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=12345)
-    parser.add_argument("--output-dir", type=Path, default=Path("fuzzing_outputs"))
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--strategies", nargs="+", choices=STRATEGIES)
     args = parser.parse_args(argv)
 
-    run_experiments(args.trials, args.repeats, args.seed, args.output_dir)
+    strategies = tuple(args.strategies) if args.strategies else (
+        ("grammar", "coverage_uniform", "mutation_uniform")
+        if args.time_budget is not None else STRATEGIES
+    )
+    output_dir = args.output_dir or Path(
+        "fuzzing_outputs/time_budget_fresh"
+        if args.time_budget is not None else "fuzzing_outputs/report_fresh"
+    )
+    run_experiments(
+        args.trials, args.repeats, args.seed, output_dir, strategies, args.time_budget
+    )
 
 
 if __name__ == "__main__":

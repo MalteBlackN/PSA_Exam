@@ -4,6 +4,7 @@ from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     GreyboxFuzzer,
     MutationRaritySchedule,
     MutationScoreSchedule,
+    MutationValiditySchedule,
     PowerSchedule,
     Seed,
 )
@@ -77,6 +78,26 @@ class MutationGuidedRunnerTests(unittest.TestCase):
     def test_score_schedule_rejects_empty_training_set(self):
         with self.assertRaises(ValueError):
             MutationScoreSchedule(0)
+
+    def test_validity_schedule_boosts_valid_seeds_without_excluding_invalid(self):
+        validity = {"valid": True, "invalid": False, "empty": False}
+        schedule = MutationValiditySchedule(4, validity)
+        valid = Seed("valid")
+        valid.coverage = {0, 1}
+        invalid = Seed("invalid")
+        invalid.coverage = {0, 1}
+        no_kills = Seed("empty")
+
+        schedule.assignEnergy([valid, invalid, no_kills])
+
+        self.assertAlmostEqual(valid.energy, 2 * invalid.energy)
+        self.assertGreater(invalid.energy, no_kills.energy)
+        self.assertGreater(no_kills.energy, 0)
+
+    def test_validity_schedule_requires_recorded_validity(self):
+        schedule = MutationValiditySchedule(1, {})
+        with self.assertRaises(KeyError):
+            schedule.assignEnergy([Seed("unrecorded")])
 
 
 if __name__ == "__main__":

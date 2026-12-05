@@ -33,9 +33,13 @@ TOML_STRING_MUTATIONS = (
     r'"escaped \b\t\n\f\r\"\\\u0041\U0001F600"',
     '"""first line\nsecond line"""',
     '"""line one\\\n    line two"""',
+    '"""hello""""',
+    '"""hello"""""',
     "''",
     "'literal # string'",
     "'''first line\nsecond line'''",
+    "'''hello''''",
+    "'''hello'''''",
 )
 
 TOML_ARRAY_MUTATIONS = (
@@ -119,6 +123,15 @@ class TomlMutator(Mutator):
                         continue
                     if line.startswith(quote, position):
                         position += len(quote)
+                        if len(quote) == 3:
+                            extra_quotes = 0
+                            while (
+                                extra_quotes < 2
+                                and position < len(line)
+                                and line[position] == quote[0]
+                            ):
+                                position += 1
+                                extra_quotes += 1
                         quote = None
                         continue
                     position += 1

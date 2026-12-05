@@ -1,0 +1,254 @@
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
+
+from plots.plot_results import (
+    GREYBOX, LABELS, METRICS, compare_methods, load_fixed_results, load_results, main, plot_comparison,
+)
+from plots.mutation_kill_growth import measure
+import matplotlib.pyplot as plt
+from run_fuzzing import measure_line_coverage, score_corpus, write_inputs
+from toml_sut.generated_sut_mutants import load_generated_mutants
+
+
+SEEDS = (12345, 12346, 12347)
+
+
+class PlotResultsTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.results = self.root / "experiment_results.csv"
+        self.rows = [
+            {
+                "strategy": method, "run_seed": seed,
+                "training_mutants": "generated_training",
+                "heldout_mutants": "mutant_1;generated_a;generated_b;generated_c",
+                "generated_heldout_mutants_killed": index + 1,
+                "trials": 2000, "input_count": 2000, "line_coverage_pct": 80 + index,
+                "total_seconds": 4 + index, "validity_pct": 20 + index,
+            }
+            for method in LABELS for index, seed in enumerate(SEEDS)
+        ]
+        pd.DataFrame(self.rows).to_csv(self.results, index=False)
+
+    def test_plots_baseline_greybox_and_mutator_comparisons(self):
+        results, mutant_count = load_results(self.results)
+        self.assertEqual(mutant_count, 3)
+        means = results.groupby("strategy")[list(METRICS)].mean()
+        self.assertEqual(means.loc["coverage_uniform", "generated_heldout_mutants_killed"], 2)
+
+        output = io.StringIO()
+        argv = ["plot_results.py", str(self.results), "--time-budget", str(self.root / "missing.csv")]
+        with patch("sys.argv", argv), redirect_stdout(output):
+            with patch("plots.plot_results.plot_comparison", wraps=plot_comparison) as plot:
+                main()
+        self.assertEqual(list(plot.call_args_list[0].args[0].index),
+                         ["grammar", "coverage_base_uniform", "mutation_base_uniform"])
+        self.assertEqual(list(plot.call_args_list[2].args[0].index),
+                         ["coverage_uniform", "coverage", "mutation_uniform", "mutation",
+                          "mutation_score", "mutation_validity"])
+        self.assertEqual(list(plot.call_args_list[4].args[0].index),
+                         ["mutation_base", "mutation"])
+        for name in ("baseline", "greybox", "mutator"):
+            for suffix in ("png", "pdf"):
+                self.assertTrue((self.root / f"plots/{name}_comparison.{suffix}").is_file())
+                self.assertTrue((self.root / f"plots/{name}_runtime.{suffix}").is_file())
+        self.assertTrue((self.root / "plots/baseline_validity.png").is_file())
+        self.assertTrue((self.root / "plots/baseline_validity.pdf").is_file())
+        self.assertFalse((self.root / "plots/time_budget_comparison.png").exists())
+        self.assertIn("coverage_uniform", output.getvalue())
+        self.assertIn("No time-budget CSV", output.getvalue())
+        self.assertNotIn("manual_mutants_killed", output.getvalue())
+
+    def test_baseline_validity_uses_seed_means_and_full_percentage_scale(self):
+        baseline = pd.DataFrame([
+            dict(row, validity_pct=value)
+            for row in self.rows
+            for value in [float(SEEDS.index(row["run_seed"]) * 20)]
+            if row["strategy"] in ("grammar", "coverage_base_uniform", "mutation_base_uniform")
+        ])
+        means = compare_methods(
+            baseline, ("grammar", "coverage_base_uniform", "mutation_base_uniform"), ("validity_pct",)
+        )
+        self.assertEqual(means["validity_pct"].tolist(), [20, 20, 20])
+        with patch("plots.plot_results.plt.close"):
+            plot_comparison(means, 3, self.root / "validity.png", ("validity_pct",))
+            figure = plt.gcf()
+        self.addCleanup(plt.close, figure)
+        self.assertEqual(figure.axes[0].get_ylim(), (0, 100))
+        self.assertEqual([text.get_text() for text in figure.axes[0].texts], ["20.00"] * 3)
+
+    def test_baseline_validity_rejects_missing_or_out_of_range_values(self):
+        for value in (None, 101):
+            with self.subTest(value=value):
+                rows = [dict(row) for row in self.rows]
+                rows[0]["validity_pct"] = value
+                pd.DataFrame(rows).to_csv(self.results, index=False)
+                argv = ["plot_results.py", str(self.results), "--time-budget", str(self.root / "missing.csv")]
+                with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(ValueError, "validity_pct"):
+                        main()
+
+    def test_time_budget_plot_requires_one_common_positive_budget(self):
+        timed = pd.DataFrame([
+            dict(row, time_budget_seconds=60)
+            for row in self.rows
+            if row["strategy"] in ("grammar", "coverage", "mutation_score")
+        ])
+        path = self.root / "time.csv"
+        timed.to_csv(path, index=False)
+        argv = ["plot_results.py", str(self.results), "--time-budget", str(path)]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+            main()
+        self.assertTrue((self.root / "plots/time_budget_comparison.png").is_file())
+        self.assertTrue((self.root / "plots/time_budget_comparison.pdf").is_file())
+
+        timed.loc[0, "time_budget_seconds"] = 30
+        timed.to_csv(path, index=False)
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, "one positive time_budget_seconds"):
+                main()
+
+    def test_time_budget_plot_rejects_multiple_mutation_configurations(self):
+        timed = pd.DataFrame([
+            dict(row, time_budget_seconds=2)
+            for row in self.rows
+            if row["strategy"] in ("grammar", "coverage", "mutation_score", "mutation_uniform")
+        ])
+        path = self.root / "time.csv"
+        timed.to_csv(path, index=False)
+        argv = ["plot_results.py", str(self.results), "--time-budget", str(path)]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, "one coverage and mutation"):
+                main()
+
+    def test_old_csv_requires_complete_generated_score_replay(self):
+        old = pd.DataFrame(self.rows)
+        scores = old[["strategy", "run_seed", "generated_heldout_mutants_killed"]]
+        old = old.drop(columns="generated_heldout_mutants_killed")
+        old.to_csv(self.results, index=False)
+        scores_path = self.root / "generated_heldout_results.csv"
+        with self.assertRaisesRegex(FileNotFoundError, "Missing generated mutant scores"):
+            load_results(self.results, scores_path)
+        scores.iloc[:-1].to_csv(scores_path, index=False)
+        with self.assertRaisesRegex(ValueError, "Missing or invalid"):
+            load_results(self.results, scores_path)
+        scores.to_csv(scores_path, index=False)
+        self.assertEqual(len(load_results(self.results, scores_path)[0]), len(self.rows))
+
+    def test_rejects_missing_seed(self):
+        pd.DataFrame(self.rows[:-1]).to_csv(self.results, index=False)
+        results, _ = load_results(self.results)
+        with self.assertRaisesRegex(ValueError, "same seeds"):
+            compare_methods(results, ("grammar", "mutation_validity"))
+
+    def test_includes_additional_paired_seeds(self):
+        extra = [dict(row, run_seed=12348, generated_heldout_mutants_killed=6)
+                 for row in self.rows if row["run_seed"] == 12345]
+        pd.DataFrame(self.rows + extra).to_csv(self.results, index=False)
+        results, _ = load_results(self.results)
+        means = compare_methods(results, ("grammar", "mutation_uniform"))
+        self.assertEqual(means.loc["grammar", "generated_heldout_mutants_killed"], 3)
+
+    def test_supplementary_baseline_requires_matching_experiment(self):
+        extra = pd.DataFrame([row for row in self.rows if row["strategy"] == "mutation_base_uniform"])
+        pd.DataFrame([row for row in self.rows if row["strategy"] != "mutation_base_uniform"]).to_csv(
+            self.results, index=False
+        )
+        directory = self.root / "mutation_base_uniform"
+        directory.mkdir()
+        extra.to_csv(directory / "experiment_results.csv", index=False)
+        results, _ = load_fixed_results(self.results)
+        self.assertEqual(len(results), len(self.rows))
+
+        extra.loc[0, "trials"] = 100
+        extra.to_csv(directory / "experiment_results.csv", index=False)
+        with self.assertRaisesRegex(ValueError, "different trials"):
+            load_fixed_results(self.results)
+
+    def test_bar_labels_show_means_even_at_axis_limits(self):
+        means = pd.DataFrame(
+            {
+                "line_coverage_pct": [100.0, 92.123],
+                "generated_heldout_mutants_killed": [42.0, 0.0],
+                "total_seconds": [4.5, 0.0],
+            },
+            index=["grammar", "mutation_uniform"],
+        )
+        with patch("plots.plot_results.plt.close"):
+            plot_comparison(means, 42, self.root / "labels.png", METRICS)
+            figure = plt.gcf()
+        self.addCleanup(plt.close, figure)
+        figure.canvas.draw()
+        renderer = figure.canvas.get_renderer()
+        self.assertEqual(
+            [[text.get_text() for text in ax.texts] for ax in figure.axes],
+            [["100.00", "92.12"], ["42.00", "0.00"], ["4.50", "0.00"]],
+        )
+        for ax in figure.axes:
+            for text in ax.texts:
+                bounds = text.get_window_extent(renderer)
+                self.assertGreaterEqual(bounds.y0, ax.bbox.y0)
+                self.assertLessEqual(bounds.y1, ax.bbox.y1)
+
+    def test_six_greybox_labels_do_not_overlap(self):
+        means = pd.DataFrame(
+            {metric: [80.0] * len(GREYBOX) for metric in METRICS}, index=list(GREYBOX)
+        )
+        for metrics in (METRICS[:2], METRICS[2:]):
+            with self.subTest(metrics=metrics), patch("plots.plot_results.plt.close"):
+                plot_comparison(means, 100, self.root / "spacing.png", metrics)
+                figure = plt.gcf()
+            self.addCleanup(plt.close, figure)
+            figure.canvas.draw()
+            for ax in figure.axes:
+                boxes = [label.get_window_extent() for label in ax.get_xticklabels()]
+                for left, right in zip(boxes, boxes[1:]):
+                    self.assertLessEqual(left.x1, right.x0)
+
+    def test_coverage_growth_matches_existing_coverage_measurements(self):
+        inputs = ["value = 1"] * 20 + ["message = 'hello'", "items = [1, 2]"]
+        path = write_inputs(self.root / "inputs.txt", inputs)
+        first_twenty = write_inputs(self.root / "first_twenty.txt", inputs[:20])
+        environment = os.environ.copy()
+        environment["COVERAGE_FILE"] = str(self.root / ".coverage")
+        completed = subprocess.run(
+            [
+                sys.executable, "-m", "coverage", "run",
+                "--source=toml_sut.sut.tomli", "-m", "plots.coverage_growth",
+                "--measure", str(path),
+            ],
+            env=environment, check=True, stdout=subprocess.PIPE, text=True,
+        )
+        points = dict(json.loads(completed.stdout))
+        self.assertAlmostEqual(points[20], measure_line_coverage(first_twenty))
+        self.assertAlmostEqual(points[len(inputs)], measure_line_coverage(path))
+        self.assertEqual(list(points), sorted(points))
+        self.assertEqual(list(points.values()), sorted(points.values()))
+
+    def test_mutation_growth_matches_scores_for_first_twenty_and_full_corpus(self):
+        inputs = ["value = 1"] * 20 + ["message = 'hello'", "items = [1, 2]"]
+        mutants = load_generated_mutants()
+        training = [mutant for mutant in mutants if mutant.group == "training"]
+        heldout = [mutant for mutant in mutants if mutant.group == "heldout"]
+        counts = measure(inputs, heldout)
+        self.assertEqual(counts[0], 0)
+        self.assertEqual(counts, sorted(counts))
+        for count in (20, len(inputs)):
+            score = score_corpus(inputs[:count], training + heldout, len(training))
+            self.assertEqual(counts[count], score.heldout_mutants_killed)
+
+
+if __name__ == "__main__":
+    unittest.main()

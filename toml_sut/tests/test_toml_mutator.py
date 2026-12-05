@@ -37,6 +37,28 @@ class TomlMutatorTests(unittest.TestCase):
         self.assertEqual(inline_result["array"], [1, 2])
         self.assertIsInstance(inline_result["value"], dict)
 
+    def test_string_mutation_handles_extra_multiline_closing_quotes(self):
+        examples = (
+            ('"""hello""""', 'hello"'),
+            ('"""hello"""""', 'hello""'),
+            ("'''hello''''", "hello'"),
+            ("'''hello'''''", "hello''"),
+        )
+        for value, expected in examples:
+            with self.subTest(value=value):
+                def choose(options):
+                    if options and isinstance(options[0], tuple):
+                        return options[0]
+                    self.assertIn(value, options)
+                    return value
+
+                with patch("toml_sut.toml_mutator.random.choice", side_effect=choose):
+                    mutated = self.mutator.mutate_string_escapes(
+                        f"value = {value}\nafter = 1\n"
+                    )
+
+                self.assertEqual(toml_parser(mutated), {"value": expected, "after": 1})
+
     def test_boolean_mutation_flips_the_assignment_value(self):
         mutated = self.mutator.mutate_boolean("enabled = true\n")
         self.assertEqual(toml_parser(mutated), {"enabled": False})

@@ -37,7 +37,13 @@ def main() -> None:
         if destination.exists():
             raise FileExistsError(f"Refusing to overwrite {destination}")
     cache = ROOT / ".mutmut-cache"
-    if not (cache / "toml_sut" / "sut" / "tomli" / "_parser.py").is_file():
+    if (cache / "toml_sut" / "sut" / "tomli" / "_parser.py").is_file():
+        source_dir = Path("toml_sut/sut")
+        config = ROOT / "pyproject.toml"
+    elif (cache / "sut" / "tomli" / "_parser.py").is_file():
+        source_dir = Path("sut")
+        config = cache / "pyproject.toml"
+    else:
         raise FileNotFoundError(
             "Run 'mutmut run' from the repository root to generate a cache "
             "for toml_sut/sut first"
@@ -46,26 +52,28 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="mutmut-export-") as directory:
         workspace = Path(directory)
         shutil.copytree(cache, workspace / ".mutmut-cache")
-        shutil.copy2(ROOT / "pyproject.toml", workspace / "pyproject.toml")
+        shutil.copy2(config, workspace / "pyproject.toml")
 
         for entry, destination in zip(manifest, destinations):
             shutil.copytree(
                 TOML_ROOT / "sut",
-                workspace / "toml_sut" / "sut",
+                workspace / source_dir,
                 ignore=shutil.ignore_patterns("__pycache__"),
             )
             mutant_id = entry["mutmut_id"]
-            if mutant_id.startswith("sut.tomli."):
+            if source_dir == Path("toml_sut/sut") and mutant_id.startswith("sut.tomli."):
                 mutant_id = "toml_sut." + mutant_id
+            elif source_dir == Path("sut") and mutant_id.startswith("toml_sut.sut.tomli."):
+                mutant_id = mutant_id.removeprefix("toml_sut.")
             subprocess.run(
                 [sys.executable, "-m", "mutmut", "apply", mutant_id],
                 cwd=workspace,
                 check=True,
             )
             shutil.copytree(
-                workspace / "toml_sut" / "sut" / "tomli", destination / "tomli"
+                workspace / source_dir / "tomli", destination / "tomli"
             )
-            shutil.rmtree(workspace / "toml_sut" / "sut")
+            shutil.rmtree(workspace / source_dir)
             print(f"Exported {entry['name']}: {mutant_id}")
 
 
