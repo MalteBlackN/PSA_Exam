@@ -1,11 +1,12 @@
-from toml_sut.sut.tomli import TOMLDecodeError, loads as toml_loads
+from tomlkit_sut.sut.tomlkit import parse
+from tomlkit_sut.sut.tomlkit.exceptions import ParseError, KeyAlreadyPresent
 
 
-def toml_parser(inp: str):
+def tomlkit_parser(inp: str):
     """SUT entry point compatible with FuzzingBook runners and population_coverage."""
     if not isinstance(inp, str):
         inp = str(inp)
     try:
-        return toml_loads(inp)
-    except TOMLDecodeError:
+        return parse(inp).unwrap()
+    except (ParseError, KeyAlreadyPresent):
         return None

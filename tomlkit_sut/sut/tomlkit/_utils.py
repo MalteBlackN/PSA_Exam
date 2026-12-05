@@ -11,7 +11,7 @@ from datetime import timedelta
 from datetime import timezone
 from typing import Any
 
-from tomlkit._compat import decode
+from ._compat import decode
 
 
 RFC_3339_LOOSE = re.compile(

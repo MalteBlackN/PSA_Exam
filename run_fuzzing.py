@@ -11,7 +11,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from fuzzingbook.fuzzingbook.GreyboxFuzzer import (
     AFLFastSchedule,
@@ -30,9 +30,46 @@ from toml_sut.toml_mutator import TomlMutator
 from toml_sut.tomli_mutants import load_mutants
 
 Strategy = Literal["grammar", "coverage", "mutation", "mutation_score"]
+SUTName = Literal["tomli", "tomlkit"]
 STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation", "mutation_score")
 SEED_COUNT = 20
 PROJECT_ROOT = Path(__file__).resolve().parent
+
+
+@dataclass(frozen=True)
+class SUTConfig:
+    parser: Callable[[str], Any]
+    mutator: Callable[[], Any]
+    load_manual_mutants: Callable[[], list[Any]]
+    load_generated_mutants: Callable[[], list[Any]]
+    coverage_source: str
+
+
+def _sut_config(sut: SUTName) -> SUTConfig:
+    if sut == "tomli":
+        return SUTConfig(
+            toml_parser,
+            TomlMutator,
+            load_mutants,
+            load_generated_mutants,
+            "toml_sut.sut.tomli",
+        )
+    if sut == "tomlkit":
+        from tomlkit_sut.generated_sut_mutants import (
+            load_generated_mutants as load_tomlkit_generated,
+        )
+        from tomlkit_sut.sut.harness import tomlkit_parser
+        from tomlkit_sut.toml_mutator import TomlMutator as TomlkitMutator
+        from tomlkit_sut.tomlkit_mutants import load_mutants as load_tomlkit_manual
+
+        return SUTConfig(
+            tomlkit_parser,
+            TomlkitMutator,
+            load_tomlkit_manual,
+            load_tomlkit_generated,
+            "tomlkit_sut.sut.tomlkit",
+        )
+    raise ValueError(f"Unknown SUT: {sut}")
 
 
 @dataclass(frozen=True)
@@ -69,6 +106,7 @@ def run_strategy(
     run_seed: int,
     trials: int,
     training_mutants: list[Any],
+    sut: SUTName = "tomli",
 ) -> tuple[list[str], float, int | None]:
     """Return inputs, fuzzing time, and final guided population size (if any).
 
@@ -76,6 +114,7 @@ def run_strategy(
     """
     random.seed(run_seed)
     started = time.perf_counter()
+    sut_config = _sut_config(sut)
 
     if strategy == "grammar":
         fuzzer = ABNFGrammarFuzzer(
@@ -88,21 +127,21 @@ def run_strategy(
         retained_seed_count = None
     else:
         if strategy == "coverage":
-            runner = FunctionCoverageRunner(toml_parser)
+            runner = FunctionCoverageRunner(sut_config.parser)
             fuzzer = CountingGreyboxFuzzer(
                 seeds=seeds,
-                mutator=TomlMutator(),
+                mutator=sut_config.mutator(),
                 schedule=AFLFastSchedule(2),
             )
         else:
-            runner = MutationGuidedRunner(toml_parser, training_mutants)
+            runner = MutationGuidedRunner(sut_config.parser, training_mutants)
             if strategy == "mutation_score":
                 schedule = MutationScoreSchedule(len(training_mutants))
             else:
                 schedule = MutationRaritySchedule(runner.mutant_kill_scores)
             fuzzer = GreyboxFuzzer(
                 seeds=seeds,
-                mutator=TomlMutator(),
+                mutator=sut_config.mutator(),
                 schedule=schedule,
             )
     
@@ -117,16 +156,18 @@ def score_corpus(
     inputs: list[str],
     mutants: list[Any],
     training_mutant_count: int,
+    sut: SUTName = "tomli",
 ) -> CorpusScore:
     if not 0 < training_mutant_count < len(mutants):
         raise ValueError("Need at least one training mutant and one held-out mutant")
 
-    runner = MutationGuidedRunner(toml_parser, mutants)
+    parser = _sut_config(sut).parser
+    runner = MutationGuidedRunner(parser, mutants)
     valid_input_count = 0
     killed_mutants: set[int] = set()
 
     for inp in inputs:
-        if toml_parser(inp) is not None:
+        if parser(inp) is not None:
             valid_input_count += 1
         runner.run(inp)
         killed_mutants.update(runner.coverage())
@@ -163,7 +204,9 @@ def write_inputs(output_file: Path, inputs: list[str]) -> Path:
 def measure_line_coverage(
     input_file: Path,
     html_output_dir: Path | None = None,
+    sut: SUTName = "tomli",
 ) -> float:
+    coverage_source = _sut_config(sut).coverage_source
     with tempfile.TemporaryDirectory(prefix="toml-fuzz-coverage-") as directory:
         temporary_path = Path(directory)
         coverage_file = temporary_path / ".coverage"
@@ -177,8 +220,10 @@ def measure_line_coverage(
                 "-m",
                 "coverage",
                 "run",
-                "--source=toml_sut.sut.tomli",
+                f"--source={coverage_source}",
                 str(PROJECT_ROOT / "measure_sut.py"),
+                "--sut",
+                sut,
                 str(input_file.resolve()),
             ],
             check=True,
@@ -225,26 +270,29 @@ def run_experiments(
     repeats: int,
     seed: int,
     output_dir: Path,
+    sut: SUTName = "tomli",
 ) -> list[dict[str, object]]:
     if trials < 1:
         raise ValueError("trials must be positive")
     if repeats < 1:
         raise ValueError("repeats must be positive")
 
-    manual_mutants = load_mutants()
-    generated = load_generated_mutants()
+    sut_config = _sut_config(sut)
+    manual_mutants = sut_config.load_manual_mutants()
+    generated = sut_config.load_generated_mutants()
     training_mutants = [mutant for mutant in generated if mutant.group == "training"]
     generated_heldout = [mutant for mutant in generated if mutant.group == "heldout"]
     if not training_mutants or not generated_heldout:
         raise ValueError("The experiment needs generated training and held-out mutants")
     heldout_mutants = manual_mutants + generated_heldout
     mutants = training_mutants + heldout_mutants
+    mutant_prefix = "generated_"
     training_ids = ";".join(
-        f"generated_{mutant.name}" for mutant in training_mutants
+        f"{mutant_prefix}{mutant.name}" for mutant in training_mutants
     )
     heldout_ids = ";".join(
         [f"mutant_{index}" for index in range(1, len(manual_mutants) + 1)]
-        + [f"generated_{mutant.name}" for mutant in generated_heldout]
+        + [f"{mutant_prefix}{mutant.name}" for mutant in generated_heldout]
     )
 
     results: list[dict[str, object]] = []
@@ -261,6 +309,7 @@ def run_experiments(
                 run_seed,
                 trials,
                 training_mutants,
+                sut,
             )
 
             input_file = write_inputs(
@@ -269,7 +318,7 @@ def run_experiments(
             )
 
             started = time.perf_counter()
-            score = score_corpus(inputs, mutants, len(training_mutants))
+            score = score_corpus(inputs, mutants, len(training_mutants), sut)
             scoring_seconds = time.perf_counter() - started
 
             started = time.perf_counter()
@@ -279,11 +328,13 @@ def run_experiments(
             line_coverage_pct = measure_line_coverage(
                 input_file,
                 html_output_dir=coverage_html_dir,
+                sut=sut,
             )
             coverage_seconds = time.perf_counter() - started
 
             results.append(
                 {
+                    "sut": sut,
                     "run_seed": run_seed,
                     "strategy": strategy,
                     "trials": trials,
@@ -340,13 +391,14 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Compare grammar-, coverage-, and mutation-guided TOML fuzzing."
     )
+    parser.add_argument("--sut", choices=("tomli", "tomlkit"), default="tomli")
     parser.add_argument("--trials", type=int, default=2000)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=12345)
     parser.add_argument("--output-dir", type=Path, default=Path("fuzzing_outputs"))
     args = parser.parse_args(argv)
 
-    run_experiments(args.trials, args.repeats, args.seed, args.output_dir)
+    run_experiments(args.trials, args.repeats, args.seed, args.output_dir, args.sut)
 
 
 if __name__ == "__main__":

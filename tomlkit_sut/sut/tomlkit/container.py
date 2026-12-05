@@ -11,25 +11,25 @@ from typing import Any
 if TYPE_CHECKING:
     from typing import Self
 
-from tomlkit._compat import decode
-from tomlkit._types import _CustomDict
-from tomlkit._utils import merge_dicts
-from tomlkit.exceptions import InvalidStringError
-from tomlkit.exceptions import KeyAlreadyPresent
-from tomlkit.exceptions import NonExistentKey
-from tomlkit.exceptions import TOMLKitError
-from tomlkit.items import AoT
-from tomlkit.items import Comment
-from tomlkit.items import Item
-from tomlkit.items import Key
-from tomlkit.items import Null
-from tomlkit.items import SingleKey
-from tomlkit.items import String
-from tomlkit.items import StringType
-from tomlkit.items import Table
-from tomlkit.items import Trivia
-from tomlkit.items import Whitespace
-from tomlkit.items import item as _item
+from ._compat import decode
+from ._types import _CustomDict
+from ._utils import merge_dicts
+from .exceptions import InvalidStringError
+from .exceptions import KeyAlreadyPresent
+from .exceptions import NonExistentKey
+from .exceptions import TOMLKitError
+from .items import AoT
+from .items import Comment
+from .items import Item
+from .items import Key
+from .items import Null
+from .items import SingleKey
+from .items import String
+from .items import StringType
+from .items import Table
+from .items import Trivia
+from .items import Whitespace
+from .items import item as _item
 
 
 def _is_empty_aot(item: Item) -> bool:

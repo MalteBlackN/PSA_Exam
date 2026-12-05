@@ -24,25 +24,25 @@ from typing import SupportsIndex
 from typing import TypeVar
 from typing import overload
 
-from tomlkit._compat import PY38
-from tomlkit._compat import decode
-from tomlkit._types import _CustomDict
-from tomlkit._types import _CustomFloat
-from tomlkit._types import _CustomInt
-from tomlkit._types import _CustomList
-from tomlkit._utils import CONTROL_CHARS
-from tomlkit._utils import escape_string
-from tomlkit._utils import validate_comment
-from tomlkit.exceptions import ConvertError
-from tomlkit.exceptions import InvalidStringError
+from ._compat import PY38
+from ._compat import decode
+from ._types import _CustomDict
+from ._types import _CustomFloat
+from ._types import _CustomInt
+from ._types import _CustomList
+from ._utils import CONTROL_CHARS
+from ._utils import escape_string
+from ._utils import validate_comment
+from .exceptions import ConvertError
+from .exceptions import InvalidStringError
 
 
 if TYPE_CHECKING:
     from typing import Protocol
 
     from tomlkit import container
-    from tomlkit.container import Container
-    from tomlkit.container import OutOfOrderTableProxy
+    from .container import Container
+    from .container import OutOfOrderTableProxy
 
     class Encoder(Protocol):
         def __call__(self, __value: Any, /) -> Item: ...
@@ -213,7 +213,7 @@ def item(value: Any, _parent: Item | None = None, _sort_keys: bool = False) -> I
     b = 2
     """
 
-    from tomlkit.container import Container
+    from .container import Container
 
     if isinstance(value, Item):
         # An already-built item is returned as is, except that ``_sort_keys``
