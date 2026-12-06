@@ -26,12 +26,28 @@ LABELS = {
     "mutation_validity": "Mutation\nValidity\nSchedule\nTomlMutator",
 }
 BASELINE = ("grammar", "coverage_base_uniform", "mutation_base_uniform")
+TOMLKIT_BASELINE = ("grammar", "coverage_uniform", "mutation")
 GREYBOX = (
     "coverage_uniform", "coverage", "mutation_uniform",
     "mutation", "mutation_score", "mutation_validity",
 )
 MUTATOR = ("mutation_base", "mutation")
 METRICS = ("line_coverage_pct", "generated_heldout_mutants_killed", "total_seconds")
+
+
+def results_sut(results):
+    if "sut" not in results:
+        return "tomli"
+    if results["sut"].isna().any() or results["sut"].nunique() != 1:
+        raise ValueError("Results need one supported SUT")
+    sut = results["sut"].iloc[0]
+    if sut not in ("tomli", "tomlkit"):
+        raise ValueError("Results need one supported SUT")
+    return sut
+
+
+def baseline_methods(results):
+    return TOMLKIT_BASELINE if results_sut(results) == "tomlkit" else BASELINE
 
 
 def get_mutant_count(df):
@@ -89,7 +105,7 @@ def load_fixed_results(path):
     return results, get_mutant_count(results)
 
 
-def plot_comparison(means, mutant_count, output, metrics, time_budget=None):
+def plot_comparison(means, mutant_count, output, metrics, time_budget=None, coverage_limits=None):
     figure, axes = plt.subplots(
         1, len(metrics), figsize=(max(5.5, 4.5 * len(metrics)), 4.5), squeeze=False
     )
@@ -98,14 +114,19 @@ def plot_comparison(means, mutant_count, output, metrics, time_budget=None):
         figure.suptitle(f"{time_budget:g}-second fuzzing budget per run")
 
     for ax, metric in zip(axes, metrics):
-        bars = ax.bar([LABELS[m] for m in means.index], means[metric])
+        positions = range(len(means))
+        ax.bar(positions, means[metric])
+        ax.set_xticks(list(positions), [LABELS[m] for m in means.index])
         ax.set_xlabel("Method")
         ax.tick_params(axis="x", labelsize=6)
 
         if metric == "line_coverage_pct":
-            bottom = min(75, math.floor(means[metric].min() - 1))
-            ax.set_ylim(bottom, 100)
-            ax.set_title(f"Coverage ({bottom:g}–100% scale)")
+            if coverage_limits is not None:
+                bottom, top = coverage_limits
+            else:
+                bottom, top = min(75, math.floor(means[metric].min() - 1)), 100
+            ax.set_ylim(bottom, top)
+            ax.set_title(f"Coverage ({bottom:g}–{top:g}% scale)")
             ax.set_ylabel("Code coverage (%)")
         elif metric == "generated_heldout_mutants_killed":
             bottom = max(0, min(mutant_count - 7, math.floor(means[metric].min() - 1)))
@@ -121,11 +142,10 @@ def plot_comparison(means, mutant_count, output, metrics, time_budget=None):
             ax.set_ylabel("Time (seconds)")
 
         lower, upper = ax.get_ylim()
-        for bar in bars:
-            value = bar.get_height()
+        for position, value in enumerate(means[metric]):
             inside = value > upper - 0.08 * (upper - lower)
             ax.annotate(
-                f"{value:.2f}", (bar.get_x() + bar.get_width() / 2, value),
+                f"{value:.2f}", (position, value),
                 xytext=(0, -3 if inside else 3), textcoords="offset points",
                 ha="center", va="top" if inside else "bottom",
                 color="white" if inside else "black", fontsize=8,
@@ -144,32 +164,53 @@ def main():
         default=ROOT / "fuzzing_outputs/report_fresh/experiment_results.csv",
     )
     parser.add_argument("--output-dir", type=Path)
-    parser.add_argument(
+    time_options = parser.add_mutually_exclusive_group()
+    time_options.add_argument(
         "--time-budget", type=Path,
         default=ROOT / "fuzzing_outputs/time_budget_fresh/experiment_results.csv",
     )
+    time_options.add_argument("--no-time-budget", action="store_true")
     args = parser.parse_args()
     output = args.output_dir or args.results.parent / "plots"
 
     results, mutant_count = load_fixed_results(args.results)
     output.mkdir(parents=True, exist_ok=True)
+    sut = results_sut(results)
+    baseline_methods_used = baseline_methods(results)
+    coverage_limits = None
+    if sut == "tomlkit":
+        shown = results[results["strategy"].isin(set(TOMLKIT_BASELINE + GREYBOX))]
+        means = shown.groupby("strategy")["line_coverage_pct"].mean()
+        coverage_limits = (
+            max(0, 5 * math.floor((means.min() - 1) / 5)),
+            min(100, 5 * math.ceil((means.max() + 1) / 5)),
+        )
 
-    greybox = compare_methods(results, GREYBOX)
-    print("\nGreybox means:")
-    print(greybox.to_string(float_format=lambda v: f"{v:.2f}"))
-    for name, methods in (("baseline", BASELINE), ("greybox", GREYBOX), ("mutator", MUTATOR)):
+    comparisons = [("baseline", baseline_methods_used), ("greybox", GREYBOX)]
+    if sut == "tomli":
+        comparisons.append(("mutator", MUTATOR))
+    for name, methods in comparisons:
+        if not results["strategy"].isin(methods).any():
+            print(f"No {name} results; skipping those plots.")
+            continue
         means = compare_methods(results, methods)
-        plot_comparison(means, mutant_count, output / f"{name}_comparison.png", METRICS[:2])
+        if name == "greybox":
+            print("\nGreybox means:")
+            print(means.to_string(float_format=lambda v: f"{v:.2f}"))
+        plot_comparison(means, mutant_count, output / f"{name}_comparison.png", METRICS[:2],
+                        coverage_limits=coverage_limits)
         plot_comparison(means, mutant_count, output / f"{name}_runtime.png", METRICS[2:])
 
-    baseline = results[results["strategy"].isin(BASELINE)].copy()
+    baseline = results[results["strategy"].isin(baseline_methods_used)].copy()
     baseline["validity_pct"] = pd.to_numeric(baseline["validity_pct"], errors="raise")
     if baseline["validity_pct"].isna().any() or not baseline["validity_pct"].between(0, 100).all():
         raise ValueError("Baseline validity_pct must be between 0 and 100")
-    validity = compare_methods(baseline, BASELINE, ("validity_pct",))
+    validity = compare_methods(baseline, baseline_methods_used, ("validity_pct",))
     plot_comparison(validity, mutant_count, output / "baseline_validity.png", ("validity_pct",))
 
-    if args.time_budget.is_file():
+    if args.no_time_budget:
+        print("Skipping the time-budget plot.")
+    elif args.time_budget.is_file():
         timed, timed_mutants = load_results(args.time_budget)
         methods = set(timed["strategy"])
         coverage = sorted(method for method in methods if method.startswith("coverage"))

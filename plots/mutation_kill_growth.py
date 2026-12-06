@@ -12,13 +12,20 @@ import pandas as pd
 
 from mutation_guided_runner import MutationGuidedRunner
 from plots.coverage_growth import NAMES
-from plots.plot_results import BASELINE, ROOT, compare_methods, load_fixed_results
-from toml_sut.generated_sut_mutants import load_generated_mutants
-from toml_sut.sut.harness import toml_parser
+from plots.plot_results import ROOT, baseline_methods, compare_methods, load_fixed_results, results_sut
+from run_fuzzing import _sut_config
 
 
-def measure(inputs, mutants):
-    runner = MutationGuidedRunner(toml_parser, mutants)
+BEST = ("grammar", "coverage_uniform", "mutation_uniform")
+BEST_NAMES = {
+    "grammar": "Grammar",
+    "coverage_uniform": "Coverage (Power, TOML mutator)",
+    "mutation_uniform": "Mutation (Power, TOML mutator)",
+}
+
+
+def measure(inputs, mutants, sut="tomli"):
+    runner = MutationGuidedRunner(_sut_config(sut).parser, mutants)
     killed = set()
     counts = [0]
     for inp in inputs:
@@ -35,20 +42,28 @@ def main():
         default=ROOT / "fuzzing_outputs/report_20/experiment_results.csv",
     )
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument(
+        "--best-configurations", action="store_true",
+        help="Compare grammar with the coverage and mutation configurations selected in the TOMLI pilot",
+    )
     args = parser.parse_args()
 
     results, mutant_count = load_fixed_results(args.results)
-    compare_methods(results, BASELINE)
-    baseline = results[results["strategy"].isin(BASELINE)]
-    if "sut" in baseline and not baseline["sut"].eq("tomli").all():
-        raise ValueError("Mutation kill growth replay currently supports only TOMLI results")
+    sut = results_sut(results)
+    methods = BEST if args.best_configurations else baseline_methods(results)
+    names = BEST_NAMES if args.best_configurations else NAMES
+    filename = "best_mutation_kill_growth" if args.best_configurations else "mutation_kill_growth"
+    compare_methods(results, methods)
+    baseline = results[results["strategy"].isin(methods)]
+    if args.best_configurations and sut != "tomli":
+        raise ValueError("The best-configurations pilot selected methods for TOMLI, not TOMLKit")
     if baseline["input_count"].nunique() != 1 or baseline["input_count"].iloc[0] < 20:
         raise ValueError("Runs must have the same input count, with at least 20 inputs")
 
-    mutants = [mutant for mutant in load_generated_mutants() if mutant.group == "heldout"]
+    mutants = [mutant for mutant in _sut_config(sut).load_generated_mutants() if mutant.group == "heldout"]
     mutant_ids = {f"generated_{mutant.name}" for mutant in mutants}
     for value in baseline["heldout_mutants"]:
-        if set(value.split(";")) != mutant_ids:
+        if {name for name in value.split(";") if name.startswith("generated_")} != mutant_ids:
             raise ValueError("Saved held-out mutants do not match the current mutant set")
 
     rows = []
@@ -60,7 +75,7 @@ def main():
         inputs = [ast.literal_eval(line.split(": ", 1)[1]) for line in lines]
         if len(inputs) != row.input_count:
             raise ValueError(f"Input count differs from saved result for {path}")
-        counts = measure(inputs, mutants)
+        counts = measure(inputs, mutants, sut)
         if counts[-1] != row.generated_heldout_mutants_killed:
             raise ValueError(f"Replayed mutant kills differ from saved result for {path}")
         rows.extend(
@@ -72,22 +87,23 @@ def main():
     output = args.output_dir or args.results.parent / "plots"
     output.mkdir(parents=True, exist_ok=True)
     data = pd.DataFrame(rows)
-    data.to_csv(output / "mutation_kill_growth.csv", index=False)
+    data.to_csv(output / f"{filename}.csv", index=False)
     figure, ax = plt.subplots(figsize=(7, 4))
-    for strategy in BASELINE:
+    checkpoint = min(500, int(baseline["input_count"].iloc[0])) if args.best_configurations or sut == "tomlkit" else 20
+    for strategy in methods:
         means = data[data["strategy"] == strategy].groupby("input_count")["mutants_killed"].mean()
-        ax.plot(means.index, means.values, label=f"{NAMES[strategy]} ({means.loc[20]:.2f} at 20)")
-        print(f"{NAMES[strategy]}: {means.loc[20]:.2f} at 20; {means.iloc[-1]:.2f} at {means.index[-1]}")
-    ax.axvline(20, color="grey", linestyle="--", linewidth=1)
+        ax.plot(means.index, means.values, label=f"{names[strategy]} ({means.loc[checkpoint]:.2f} at {checkpoint})")
+        print(f"{names[strategy]}: {means.loc[checkpoint]:.2f} at {checkpoint}; {means.iloc[-1]:.2f} at {means.index[-1]}")
+    ax.axvline(checkpoint, color="grey", linestyle="--", linewidth=1)
     ax.set_xlim(0, int(data["input_count"].max()))
     ax.set_ylim(0, mutant_count)
     ax.set_xlabel("Inputs executed")
     ax.set_ylabel(f"Distinct held-out mutants killed (/{mutant_count})")
-    ax.set_title("Baseline mutant kill growth")
+    ax.set_title("Held-out mutant kill growth" if args.best_configurations else "Baseline mutant kill growth")
     ax.legend()
     plt.tight_layout()
-    figure.savefig(output / "mutation_kill_growth.png", dpi=150)
-    figure.savefig(output / "mutation_kill_growth.pdf")
+    figure.savefig(output / f"{filename}.png", dpi=150)
+    figure.savefig(output / f"{filename}.pdf")
     plt.close(figure)
     print(f"Kill curves and per-input data saved to {output}")
 

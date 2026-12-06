@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
@@ -72,6 +73,55 @@ class PlotResultsTests(unittest.TestCase):
         self.assertIn("coverage_uniform", output.getvalue())
         self.assertIn("No time-budget CSV", output.getvalue())
         self.assertNotIn("manual_mutants_killed", output.getvalue())
+
+    def test_baseline_only_data_produces_baseline_plots(self):
+        baseline = ("grammar", "coverage_base_uniform", "mutation_base_uniform")
+        pd.DataFrame([row for row in self.rows if row["strategy"] in baseline]).to_csv(
+            self.results, index=False
+        )
+        argv = ["plot_results.py", str(self.results), "--no-time-budget"]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+            main()
+        self.assertTrue((self.root / "plots/baseline_comparison.pdf").is_file())
+        self.assertTrue((self.root / "plots/baseline_validity.pdf").is_file())
+        self.assertFalse((self.root / "plots/greybox_comparison.pdf").exists())
+
+    def test_tomlkit_plots_compare_custom_mutator_and_schedules(self):
+        methods = {"grammar", *GREYBOX}
+        pd.DataFrame([
+            dict(row, sut="tomlkit", line_coverage_pct=58.67 if row["strategy"] == "grammar" else 61.32)
+            for row in self.rows if row["strategy"] in methods
+        ]).to_csv(self.results, index=False)
+        argv = ["plot_results.py", str(self.results), "--no-time-budget"]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()), \
+             patch("plots.plot_results.plot_comparison", wraps=plot_comparison) as plot:
+            main()
+        self.assertEqual(list(plot.call_args_list[0].args[0].index),
+                         ["grammar", "coverage_uniform", "mutation"])
+        self.assertEqual(list(plot.call_args_list[2].args[0].index), list(GREYBOX))
+        self.assertEqual(plot.call_args_list[0].kwargs["coverage_limits"], (55, 65))
+        self.assertEqual(plot.call_args_list[2].kwargs["coverage_limits"], (55, 65))
+        self.assertTrue((self.root / "plots/baseline_comparison.pdf").is_file())
+        self.assertTrue((self.root / "plots/greybox_comparison.pdf").is_file())
+        self.assertTrue((self.root / "plots/baseline_validity.pdf").is_file())
+        self.assertFalse((self.root / "plots/mutator_comparison.pdf").exists())
+
+    def test_tomlkit_zoomed_coverage_uses_labelled_bars(self):
+        means = pd.DataFrame(
+            {"line_coverage_pct": [58.67, 61.32],
+             "generated_heldout_mutants_killed": [38.9, 41.2]},
+            index=["grammar", "mutation"],
+        )
+        with patch("plots.plot_results.plt.close"):
+            plot_comparison(means, 42, self.root / "zoom.png", METRICS[:2], coverage_limits=(55, 65))
+            figure = plt.gcf()
+        self.addCleanup(plt.close, figure)
+        coverage, kills = figure.axes
+        self.assertEqual(coverage.get_ylim(), (55, 65))
+        self.assertIn("55–65% scale", coverage.get_title())
+        self.assertEqual(len(coverage.patches), 2)
+        self.assertEqual([text.get_text() for text in coverage.texts], ["58.67", "61.32"])
+        self.assertEqual(len(kills.patches), 2)
 
     def test_baseline_validity_uses_seed_means_and_full_percentage_scale(self):
         baseline = pd.DataFrame([
@@ -251,14 +301,84 @@ class PlotResultsTests(unittest.TestCase):
             score = score_corpus(inputs[:count], training + heldout, len(training))
             self.assertEqual(counts[count], score.heldout_mutants_killed)
 
-    def test_growth_replays_reject_tomlkit_results(self):
-        pd.DataFrame([dict(row, sut="tomlkit") for row in self.rows]).to_csv(
+    def test_tomlkit_coverage_growth_matches_existing_measurements(self):
+        inputs = ["value = 1"] * 20 + ["message = 'hello'", "items = [1, 2]"]
+        path = write_inputs(self.root / "tomlkit_inputs.txt", inputs)
+        first_twenty = write_inputs(self.root / "tomlkit_first_twenty.txt", inputs[:20])
+        environment = os.environ.copy()
+        environment["COVERAGE_FILE"] = str(self.root / ".tomlkit_coverage")
+        completed = subprocess.run(
+            [
+                sys.executable, "-m", "coverage", "run",
+                "--source=tomlkit_sut.sut.tomlkit", "-m", "plots.coverage_growth",
+                "--measure", str(path), "--sut", "tomlkit",
+            ],
+            env=environment, check=True, stdout=subprocess.PIPE, text=True,
+        )
+        points = dict(json.loads(completed.stdout))
+        self.assertAlmostEqual(points[20], measure_line_coverage(first_twenty, sut="tomlkit"))
+        self.assertAlmostEqual(points[len(inputs)], measure_line_coverage(path, sut="tomlkit"))
+
+    def test_tomlkit_mutation_growth_matches_generated_only_score(self):
+        from tomlkit_sut.generated_sut_mutants import load_generated_mutants as load_tomlkit
+        from tomlkit_sut.tomlkit_mutants import load_mutants as load_manual
+
+        inputs = ["value = 1"] * 20 + ["enabled = true", "items = [1, 2]"]
+        mutants = load_tomlkit()
+        training = [item for item in mutants if item.group == "training"]
+        heldout = [item for item in mutants if item.group == "heldout"]
+        manual = load_manual()
+        counts = measure(inputs, heldout, sut="tomlkit")
+        for count in (20, len(inputs)):
+            score = score_corpus(
+                inputs[:count], training + manual + heldout, len(training),
+                sut="tomlkit", manual_mutant_count=len(manual),
+            )
+            self.assertEqual(counts[count], score.generated_heldout_mutants_killed)
+
+    def test_best_mutation_growth_compares_pilot_selected_strategies(self):
+        methods = ("grammar", "coverage_uniform", "mutation_uniform")
+        config = SimpleNamespace(load_generated_mutants=lambda: [
+            SimpleNamespace(name="a", group="heldout")
+        ])
+        for size, checkpoint in ((600, 500), (21, 21)):
+            with self.subTest(size=size):
+                input_path = write_inputs(self.root / "inputs.txt", ["value = 1"] * size)
+                rows = [
+                    dict(row, sut="tomli", input_count=size, inputs_file=str(input_path),
+                         generated_heldout_mutants_killed=1, heldout_mutants="generated_a")
+                    for row in self.rows if row["strategy"] in methods and row["run_seed"] == SEEDS[0]
+                ]
+                counts = [0] * checkpoint + [1] * (size - checkpoint + 1)
+                argv = ["mutation_kill_growth", str(self.results), "--best-configurations"]
+                with patch("sys.argv", argv), redirect_stdout(io.StringIO()), \
+                     patch("plots.mutation_kill_growth.load_fixed_results", return_value=(pd.DataFrame(rows), 1)), \
+                     patch("plots.mutation_kill_growth._sut_config", return_value=config), \
+                     patch("plots.mutation_kill_growth.measure", return_value=counts), \
+                     patch("plots.mutation_kill_growth.plt.close"):
+                    mutation_kill_growth_main()
+                    figure = plt.gcf()
+                self.addCleanup(plt.close, figure)
+                labels = [text.get_text() for text in figure.axes[0].get_legend().get_texts()]
+                self.assertTrue(all(f"1.00 at {checkpoint}" in label for label in labels))
+                self.assertEqual(list(figure.axes[0].lines[-1].get_xdata()), [checkpoint, checkpoint])
+                data = pd.read_csv(self.root / "plots/best_mutation_kill_growth.csv")
+                self.assertEqual(set(data.strategy), set(methods))
+                self.assertEqual(len(data), 3 * (size + 1))
+                self.assertTrue((self.root / "plots/best_mutation_kill_growth.pdf").is_file())
+                self.assertFalse((self.root / "plots/mutation_kill_growth.pdf").exists())
+
+    def test_growth_replays_reject_mixed_suts(self):
+        pd.DataFrame([
+            dict(row, sut="tomli" if row["strategy"] == "grammar" else "tomlkit")
+            for row in self.rows
+        ]).to_csv(
             self.results, index=False
         )
         for growth_main in (coverage_growth_main, mutation_kill_growth_main):
             with self.subTest(growth=growth_main.__module__):
                 with patch("sys.argv", ["growth", str(self.results)]):
-                    with self.assertRaisesRegex(ValueError, "only TOMLI"):
+                    with self.assertRaisesRegex(ValueError, "one supported SUT"):
                         growth_main()
 
 

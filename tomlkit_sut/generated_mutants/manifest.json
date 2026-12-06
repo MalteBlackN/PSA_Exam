@@ -1,191 +1,522 @@
 [
   {
-    "name": "array_value_dispatch",
-    "group": "training",
-    "mutation_type": "string.wrap",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_10",
-    "witness": "value = [1]"
-  },
-  {
-    "name": "inline_table_value_dispatch",
-    "group": "heldout",
-    "mutation_type": "string.wrap",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_13",
-    "witness": "value = { key = 1 }"
-  },
-  {
-    "name": "table_value_dispatch",
-    "group": "training",
-    "mutation_type": "string.wrap",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_2",
-    "witness": "[section]\nvalue = 1"
-  },
-  {
-    "name": "top_level_table_dispatch",
-    "group": "training",
-    "mutation_type": "operator",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1parse__mutmut_5",
-    "witness": "value = 1"
-  },
-  {
-    "name": "basic_string_dispatch",
-    "group": "heldout",
-    "mutation_type": "operator",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_3",
-    "witness": "value = \"hello\""
-  },
-  {
-    "name": "leading_zero_check",
-    "group": "heldout",
-    "mutation_type": "operator",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_10",
-    "witness": "value = 0"
-  },
-  {
-    "name": "top_level_loop_condition",
-    "group": "training",
-    "mutation_type": "keyword",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_item__mutmut_6",
-    "witness": "value=1"
-  },
-  {
-    "name": "key_value_whitespace_membership",
-    "group": "heldout",
-    "mutation_type": "keyword",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_key_value__mutmut_9",
-    "witness": "key = 1"
-  },
-  {
-    "name": "number_character_membership",
-    "group": "heldout",
-    "mutation_type": "keyword",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_77",
-    "witness": "value = 0x10"
-  },
-  {
-    "name": "parse_nonempty_document",
+    "name": "training_compat_decode_1",
     "group": "training",
     "mutation_type": "operator.unary",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1parse__mutmut_4",
-    "witness": "value = 1"
+    "mutmut_id": "sut.tomlkit._compat.x_decode__mutmut_1",
+    "source_file": "_compat.py",
+    "function": "decode",
+    "witness": "",
+    "witness_class": "simple"
   },
   {
-    "name": "comment_end_check",
+    "name": "training_utils_parse_rfc3339_52",
+    "group": "training",
+    "mutation_type": "string.upper",
+    "mutmut_id": "sut.tomlkit._utils.x_parse_rfc3339__mutmut_52",
+    "source_file": "_utils.py",
+    "function": "parse_rfc3339",
+    "witness": "value = 1979-05-27T07:32:00Z",
+    "witness_class": "edge"
+  },
+  {
+    "name": "training_api_parse_1",
+    "group": "training",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.api.x_parse__mutmut_1",
+    "source_file": "api.py",
+    "function": "parse",
+    "witness": "",
+    "witness_class": "simple"
+  },
+  {
+    "name": "training_container_container_contains_9",
+    "group": "training",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1__contains____mutmut_9",
+    "source_file": "container.py",
+    "function": "Container.__contains__",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "training_exceptions_keyalreadypresent_init_6",
+    "group": "training",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.exceptions.x\u01c1KeyAlreadyPresent\u01c1__init____mutmut_6",
+    "source_file": "exceptions.py",
+    "function": "KeyAlreadyPresent.__init__",
+    "witness": "a = { b = 1, b = 2 }",
+    "witness_class": "edge"
+  },
+  {
+    "name": "training_items_key_is_multi_1",
+    "group": "training",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Key\u01c1is_multi__mutmut_1",
+    "source_file": "items.py",
+    "function": "Key.is_multi",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "training_parser_parser_parse_array_57",
+    "group": "training",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_array__mutmut_57",
+    "source_file": "parser.py",
+    "function": "Parser._parse_array",
+    "witness": "value = [1, 2]",
+    "witness_class": "simple"
+  },
+  {
+    "name": "training_source_state_exit_3",
+    "group": "training",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1_State\u01c1__exit____mutmut_3",
+    "source_file": "source.py",
+    "function": "_State.__exit__",
+    "witness": "value = \"\"\"a\\\n  b\"\"\"",
+    "witness_class": "edge"
+  },
+  {
+    "name": "training_items_table_append_27",
+    "group": "training",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Table\u01c1append__mutmut_27",
+    "source_file": "items.py",
+    "function": "Table.append",
+    "witness": "a.b = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "training_parser_parser_parse_number_58",
+    "group": "training",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_58",
+    "source_file": "parser.py",
+    "function": "Parser._parse_number",
+    "witness": "value = 0o755",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_parser_parser_parse_table_14",
+    "group": "heldout",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_14",
+    "source_file": "parser.py",
+    "function": "Parser._parse_table",
+    "witness": "[[items]]\nvalue = 1\n[[items]]\nvalue = 2",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_items_aot_insert_25",
+    "group": "heldout",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1AoT\u01c1insert__mutmut_25",
+    "source_file": "items.py",
+    "function": "AoT.insert",
+    "witness": "[[items]]\nvalue = 1\n[[items]]\nvalue = 2",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_parser_parser_parse_inline_table_33",
+    "group": "heldout",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_inline_table__mutmut_33",
+    "source_file": "parser.py",
+    "function": "Parser._parse_inline_table",
+    "witness": "value = {}",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_parser_parser_peek_unicode_8",
+    "group": "heldout",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_peek_unicode__mutmut_8",
+    "source_file": "parser.py",
+    "function": "Parser._peek_unicode",
+    "witness": "value = \"\\u0041\"",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_container_container_last_item_1",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1last_item__mutmut_1",
+    "source_file": "container.py",
+    "function": "Container.last_item",
+    "witness": "a = 1\na = 2",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_source_source_advance_while_7",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1advance_while__mutmut_7",
+    "source_file": "source.py",
+    "function": "Source.advance_while",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_container_container_append_137",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1append__mutmut_137",
+    "source_file": "container.py",
+    "function": "Container.append",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_source_source_consume_4",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1consume__mutmut_4",
+    "source_file": "source.py",
+    "function": "Source.consume",
+    "witness": "value = true",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_container_container_raw_append_21",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1_raw_append__mutmut_21",
+    "source_file": "container.py",
+    "function": "Container._raw_append",
+    "witness": "value = { key = 1 }",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_container_container_add_1",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1add__mutmut_1",
+    "source_file": "container.py",
+    "function": "Container.add",
+    "witness": "value = { key = 1 }",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_container_container_item_9",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1item__mutmut_9",
+    "source_file": "container.py",
+    "function": "Container.item",
+    "witness": "a.b = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_items_abstracttable_init_6",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1AbstractTable\u01c1__init____mutmut_6",
+    "source_file": "items.py",
+    "function": "AbstractTable.__init__",
+    "witness": "value = { key = 1 }",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_parser_parser_parse_string_9",
     "group": "heldout",
     "mutation_type": "operator.unary",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_comment_trail__mutmut_18",
-    "witness": "value = 1 # note"
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_9",
+    "source_file": "parser.py",
+    "function": "Parser._parse_string",
+    "witness": "value = \"\"\"a\\\n  b\"\"\"",
+    "witness_class": "edge"
   },
   {
-    "name": "table_header_advance",
+    "name": "heldout_items_singlekey_init_1",
     "group": "heldout",
     "mutation_type": "operator.unary",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_15",
-    "witness": "[[section]]\nvalue = 1"
+    "mutmut_id": "sut.tomlkit.items.x\u01c1SingleKey\u01c1__init____mutmut_1",
+    "source_file": "items.py",
+    "function": "SingleKey.__init__",
+    "witness": "value = 1",
+    "witness_class": "simple"
   },
   {
-    "name": "true_value_dispatch_index",
-    "group": "training",
-    "mutation_type": "number",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_6",
-    "witness": "value = true"
+    "name": "heldout_container_container_validate_out_of_order_table_7",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1_validate_out_of_order_table__mutmut_7",
+    "source_file": "container.py",
+    "function": "Container._validate_out_of_order_table",
+    "witness": "value = 1",
+    "witness_class": "simple"
   },
   {
-    "name": "boolean_consume_length",
+    "name": "heldout_parser_parser_parse_15",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1parse__mutmut_15",
+    "source_file": "parser.py",
+    "function": "Parser.parse",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_source_source_inc_3",
     "group": "heldout",
     "mutation_type": "number",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_bool__mutmut_9",
-    "witness": "value = false"
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1inc__mutmut_3",
+    "source_file": "source.py",
+    "function": "Source.inc",
+    "witness": "value = 1",
+    "witness_class": "simple"
   },
   {
-    "name": "number_base_conversion",
+    "name": "heldout_source_source_init_3",
     "group": "heldout",
     "mutation_type": "number",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_7",
-    "witness": "value = -1"
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1__init____mutmut_3",
+    "source_file": "source.py",
+    "function": "Source.__init__",
+    "witness": "",
+    "witness_class": "simple"
   },
   {
-    "name": "value_character_assignment",
-    "group": "training",
-    "mutation_type": "assignment",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_1",
-    "witness": "value = 1"
+    "name": "heldout_source_source_advance_until_8",
+    "group": "heldout",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1advance_until__mutmut_8",
+    "source_file": "source.py",
+    "function": "Source.advance_until",
+    "witness": "value = [1]",
+    "witness_class": "simple"
   },
   {
-    "name": "array_element_collection",
+    "name": "heldout_container_container_unwrap_11",
+    "group": "heldout",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1unwrap__mutmut_11",
+    "source_file": "container.py",
+    "function": "Container.unwrap",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_items_time_unwrap_1",
     "group": "heldout",
     "mutation_type": "assignment",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_array__mutmut_2",
-    "witness": "value = [1]"
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Time\u01c1unwrap__mutmut_1",
+    "source_file": "items.py",
+    "function": "Time.unwrap",
+    "witness": "value = 07:32:00",
+    "witness_class": "simple"
   },
   {
-    "name": "raw_number_assignment",
+    "name": "heldout_source_state_enter_2",
     "group": "heldout",
     "mutation_type": "assignment",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_34",
-    "witness": "value = -1"
+    "mutmut_id": "sut.tomlkit.source.x\u01c1_State\u01c1__enter____mutmut_2",
+    "source_file": "source.py",
+    "function": "_State.__enter__",
+    "witness": "value = \"\"\"a\\\n  b\"\"\"",
+    "witness_class": "edge"
   },
   {
-    "name": "peek_buffer_assembly",
-    "group": "training",
-    "mutation_type": "assignment.augmented",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_peek__mutmut_9",
-    "witness": "value = inf"
+    "name": "heldout_container_container_init_7",
+    "group": "heldout",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1__init____mutmut_7",
+    "source_file": "container.py",
+    "function": "Container.__init__",
+    "witness": "[a]",
+    "witness_class": "simple"
   },
   {
-    "name": "escaped_continuation_whitespace",
+    "name": "heldout_parser_parser_parse_value_127",
+    "group": "heldout",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_127",
+    "source_file": "parser.py",
+    "function": "Parser._parse_value",
+    "witness": "value = 07:32:00",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_source_source_consume_6",
     "group": "heldout",
     "mutation_type": "assignment.augmented",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_escaped_char__mutmut_6",
-    "witness": "value = \"\"\"\\\n  first\n  second\"\"\""
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1consume__mutmut_6",
+    "source_file": "source.py",
+    "function": "Source.consume",
+    "witness": "value = true",
+    "witness_class": "simple"
   },
   {
-    "name": "crlf_multiline_opening",
+    "name": "heldout_parser_parser_parse_string_108",
     "group": "heldout",
     "mutation_type": "assignment.augmented",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_31",
-    "witness": "value = \"\"\"\r\ntext\"\"\""
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_108",
+    "source_file": "parser.py",
+    "function": "Parser._parse_string",
+    "witness": "value = \"\"\"a\\\n  b\"\"\"",
+    "witness_class": "edge"
   },
   {
-    "name": "array_parser_callback",
-    "group": "training",
-    "mutation_type": "argument.removal",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_11",
-    "witness": "value = [1]"
+    "name": "heldout_parser_parser_parse_string_156",
+    "group": "heldout",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_156",
+    "source_file": "parser.py",
+    "function": "Parser._parse_string",
+    "witness": "value = \"a\\nb\"",
+    "witness_class": "simple"
   },
   {
-    "name": "key_whitespace_argument",
+    "name": "heldout_parser_parser_parse_string_170",
+    "group": "heldout",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_170",
+    "source_file": "parser.py",
+    "function": "Parser._parse_string",
+    "witness": "value = \"a\\nb\"",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_exceptions_invaliddateerror_init_9",
     "group": "heldout",
     "mutation_type": "argument.removal",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_key_value__mutmut_2",
-    "witness": "key = 1"
+    "mutmut_id": "sut.tomlkit.exceptions.x\u01c1InvalidDateError\u01c1__init____mutmut_9",
+    "source_file": "exceptions.py",
+    "function": "InvalidDateError.__init__",
+    "witness": "value = 2023-02-29",
+    "witness_class": "edge"
   },
   {
-    "name": "quoted_key_lookup",
+    "name": "heldout_exceptions_unexpectedcharerror_init_5",
     "group": "heldout",
     "mutation_type": "argument.removal",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_quoted_key__mutmut_4",
-    "witness": "\"quoted key\" = 1"
+    "mutmut_id": "sut.tomlkit.exceptions.x\u01c1UnexpectedCharError\u01c1__init____mutmut_5",
+    "source_file": "exceptions.py",
+    "function": "UnexpectedCharError.__init__",
+    "witness": "value =",
+    "witness_class": "simple"
   },
   {
-    "name": "item_loop_condition",
-    "group": "training",
-    "mutation_type": "name",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_item__mutmut_1",
-    "witness": "# note\nvalue=1"
+    "name": "heldout_exceptions_invalidcharinstringerror_init_5",
+    "group": "heldout",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.exceptions.x\u01c1InvalidCharInStringError\u01c1__init____mutmut_5",
+    "source_file": "exceptions.py",
+    "function": "InvalidCharInStringError.__init__",
+    "witness": "value = \"bad\\q\"",
+    "witness_class": "edge"
   },
   {
-    "name": "array_loop_condition",
+    "name": "heldout_exceptions_unexpectedeoferror_init_8",
+    "group": "heldout",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.exceptions.x\u01c1UnexpectedEofError\u01c1__init____mutmut_8",
+    "source_file": "exceptions.py",
+    "function": "UnexpectedEofError.__init__",
+    "witness": "value = [",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_items_booltype_bool_1",
     "group": "heldout",
     "mutation_type": "name",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_array__mutmut_4",
-    "witness": "value = [1]"
+    "mutmut_id": "sut.tomlkit.items.x\u01c1BoolType\u01c1__bool____mutmut_1",
+    "source_file": "items.py",
+    "function": "BoolType.__bool__",
+    "witness": "value = true",
+    "witness_class": "simple"
   },
   {
-    "name": "table_aot_flag",
+    "name": "heldout_parser_parser_merge_ws_7",
     "group": "heldout",
     "mutation_type": "name",
-    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_12",
-    "witness": "[section]\nvalue = 1"
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_merge_ws__mutmut_7",
+    "source_file": "parser.py",
+    "function": "Parser._merge_ws",
+    "witness": "a = 1\na = 2",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_container_container_contains_24",
+    "group": "heldout",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1__contains____mutmut_24",
+    "source_file": "container.py",
+    "function": "Container.__contains__",
+    "witness": "[a]\n[a]",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_source_source_inc_7",
+    "group": "heldout",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1inc__mutmut_7",
+    "source_file": "source.py",
+    "function": "Source.inc",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_parser_parser_parse_escaped_char_22",
+    "group": "heldout",
+    "mutation_type": "string.upper",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_escaped_char__mutmut_22",
+    "source_file": "parser.py",
+    "function": "Parser._parse_escaped_char",
+    "witness": "value = \"\\u0041\"",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_utils_parse_rfc3339_151",
+    "group": "heldout",
+    "mutation_type": "string.upper",
+    "mutmut_id": "sut.tomlkit._utils.x_parse_rfc3339__mutmut_151",
+    "source_file": "_utils.py",
+    "function": "parse_rfc3339",
+    "witness": "value = 07:32:00",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_items_table_append_28",
+    "group": "heldout",
+    "mutation_type": "string.upper",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Table\u01c1append__mutmut_28",
+    "source_file": "items.py",
+    "function": "Table.append",
+    "witness": "a.b = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_items_aot_insert_26",
+    "group": "heldout",
+    "mutation_type": "string.upper",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1AoT\u01c1insert__mutmut_26",
+    "source_file": "items.py",
+    "function": "AoT.insert",
+    "witness": "[[items]]\nvalue = 1\n[[items]]\nvalue = 2",
+    "witness_class": "edge"
+  },
+  {
+    "name": "heldout_container_container_previous_item_7",
+    "group": "heldout",
+    "mutation_type": "if_expression",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1_previous_item__mutmut_7",
+    "source_file": "container.py",
+    "function": "Container._previous_item",
+    "witness": "value = 1",
+    "witness_class": "simple"
+  },
+  {
+    "name": "heldout_parser_parser_parse_quoted_key_16",
+    "group": "heldout",
+    "mutation_type": "if_expression",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_quoted_key__mutmut_16",
+    "source_file": "parser.py",
+    "function": "Parser._parse_quoted_key",
+    "witness": "'key name' = 1",
+    "witness_class": "edge"
   }
 ]

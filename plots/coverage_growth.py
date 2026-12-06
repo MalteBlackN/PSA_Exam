@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from plots.plot_results import BASELINE, ROOT, compare_methods, load_fixed_results
+from plots.plot_results import ROOT, baseline_methods, compare_methods, load_fixed_results, results_sut
 
 
 CHECKPOINTS = (1, 5, 10, 20, 50, 100, 200, 500, 1000, 2000)
@@ -26,11 +26,15 @@ NAMES = {
     "grammar": "Grammar",
     "coverage_base_uniform": "Coverage",
     "mutation_base_uniform": "Mutation",
+    "coverage_uniform": "Coverage (Power, TOML mutator)",
+    "mutation": "Mutation (Rarity, TOML mutator)",
 }
 
 
-def measure(input_file):
-    from toml_sut.sut.harness import toml_parser
+def measure(input_file, sut="tomli"):
+    from run_fuzzing import _sut_config
+
+    parser = _sut_config(sut).parser
 
     cov = coverage.Coverage.current()
     if cov is None:
@@ -42,7 +46,7 @@ def measure(input_file):
     points = []
     for index, line in enumerate(lines, 1):
         _, value = line.split(": ", 1)
-        toml_parser(ast.literal_eval(value))
+        parser(ast.literal_eval(value))
         if index in checkpoints:
             points.append((index, cov.report(file=io.StringIO())))
     return points
@@ -56,16 +60,18 @@ def main():
     )
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--measure", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--sut", choices=("tomli", "tomlkit"), default="tomli", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.measure:
-        print(json.dumps(measure(args.measure)))
+        print(json.dumps(measure(args.measure, args.sut)))
         return
 
     results, _ = load_fixed_results(args.results)
-    compare_methods(results, BASELINE)
-    baseline = results[results["strategy"].isin(BASELINE)]
-    if "sut" in baseline and not baseline["sut"].eq("tomli").all():
-        raise ValueError("Coverage growth replay currently supports only TOMLI results")
+    methods = baseline_methods(results)
+    compare_methods(results, methods)
+    baseline = results[results["strategy"].isin(methods)]
+    sut = results_sut(results)
+    source = "toml_sut.sut.tomli" if sut == "tomli" else "tomlkit_sut.sut.tomlkit"
     if baseline["input_count"].nunique() != 1:
         raise ValueError("Coverage curves need the same input count in every run")
     output = args.output_dir or args.results.parent / "plots"
@@ -81,8 +87,8 @@ def main():
             completed = subprocess.run(
                 [
                     sys.executable, "-m", "coverage", "run",
-                    "--source=toml_sut.sut.tomli", "-m", "plots.coverage_growth",
-                    "--measure", str(path),
+                    f"--source={source}", "-m", "plots.coverage_growth",
+                    "--measure", str(path), "--sut", sut,
                 ],
                 cwd=ROOT, env=environment, stdout=subprocess.PIPE,
                 text=True, check=True,
@@ -101,7 +107,7 @@ def main():
     data = pd.DataFrame(rows)
     data.to_csv(output / "coverage_growth.csv", index=False)
     figure, ax = plt.subplots(figsize=(7, 4))
-    for strategy in BASELINE:
+    for strategy in methods:
         means = data[data["strategy"] == strategy].groupby("input_count")["line_coverage_pct"].mean()
         ax.plot(means.index, means.values, marker=".", label=f"{NAMES[strategy]} ({means.loc[20]:.2f}% at 20)")
     ax.axvline(20, color="grey", linestyle="--", linewidth=1)

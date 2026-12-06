@@ -31,17 +31,12 @@ class TomlkitMutationTests(unittest.TestCase):
         self.assertTrue(api.Parser.__module__.startswith("tomlkit_sut.sut.tomlkit"))
         self.assertEqual(tomlkit_parser("value = 1"), {"value": 1})
 
-    def test_manifest_balances_each_category_across_groups(self):
+    def test_manifest_spreads_mutants_across_files_and_types(self):
         manifest_path = Path(__file__).resolve().parents[1] / "generated_mutants" / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         mutants = load_generated_mutants()
-        self.assertEqual(len(mutants), 27)
-        categories = {item["mutation_type"] for item in manifest}
-        self.assertEqual(len(categories), 9)
-        self.assertEqual(
-            Counter(item["mutation_type"] for item in manifest),
-            {category: 3 for category in categories},
-        )
+        self.assertEqual(len(mutants), 52)
+        self.assertEqual(len({item["mutmut_id"] for item in manifest}), 52)
         training_counts = Counter(
             item["mutation_type"] for item in manifest if item["group"] == "training"
         )
@@ -49,9 +44,19 @@ class TomlkitMutationTests(unittest.TestCase):
             item["mutation_type"] for item in manifest if item["group"] == "heldout"
         )
         self.assertEqual(sorted(training_counts.values()), [1] * 8 + [2])
-        self.assertEqual(sorted(heldout_counts.values()), [1] + [2] * 8)
+        self.assertEqual(sorted(heldout_counts.values()), [2] + [4] * 10)
         self.assertEqual(sum(mutant.group == "training" for mutant in mutants), 10)
-        self.assertEqual(sum(mutant.group == "heldout" for mutant in mutants), 17)
+        self.assertEqual(sum(mutant.group == "heldout" for mutant in mutants), 42)
+        training_files = {
+            item["source_file"] for item in manifest if item["group"] == "training"
+        }
+        self.assertEqual(training_files, {
+            "_compat.py", "_utils.py", "api.py", "container.py",
+            "exceptions.py", "items.py", "parser.py", "source.py",
+        })
+        self.assertGreaterEqual(
+            len({item["source_file"] for item in manifest if item["group"] == "heldout"}), 6
+        )
 
     def test_each_mutant_has_a_distinguishing_witness(self):
         mutants = load_generated_mutants()
@@ -60,6 +65,19 @@ class TomlkitMutationTests(unittest.TestCase):
                 runner = MutationGuidedRunner(tomlkit_parser, [mutant])
                 runner.run(mutant.witness)
                 self.assertEqual(runner.coverage(), {0})
+
+    def test_each_snapshot_changes_its_declared_source_file_only(self):
+        root = Path(__file__).resolve().parents[1]
+        manifest = json.loads((root / "generated_mutants" / "manifest.json").read_text())
+        original = root / "sut" / "tomlkit"
+        for entry in manifest:
+            with self.subTest(mutant=entry["name"]):
+                snapshot = root / "generated_mutants" / entry["name"] / "tomlkit"
+                changed = [
+                    path.name for path in original.glob("*.py")
+                    if path.read_bytes() != (snapshot / path.name).read_bytes()
+                ]
+                self.assertEqual(changed, [entry["source_file"]])
 
     def test_handcrafted_mutants_change_parser_behavior(self):
         witnesses = (
@@ -101,9 +119,9 @@ class TomlkitMutationTests(unittest.TestCase):
         training_ids = rows[0]["training_mutants"].split(";")
         heldout_ids = rows[0]["heldout_mutants"].split(";")
         self.assertEqual(len(training_ids), 10)
-        self.assertEqual(len(heldout_ids), 22)
+        self.assertEqual(len(heldout_ids), 47)
         self.assertEqual(heldout_ids[:5], [f"mutant_{index}" for index in range(1, 6)])
-        self.assertLessEqual(rows[0]["generated_heldout_mutants_killed"], 17)
+        self.assertLessEqual(rows[0]["generated_heldout_mutants_killed"], 42)
 
     def test_generated_heldout_count_excludes_manual_mutants(self):
         generated = load_generated_mutants()

@@ -1,6 +1,15 @@
 [tool.mutmut]
 source_paths = ["sut/"]
-only_mutate = ["sut/tomlkit/parser.py"]
+only_mutate = [
+    "sut/tomlkit/_compat.py",
+    "sut/tomlkit/_utils.py",
+    "sut/tomlkit/api.py",
+    "sut/tomlkit/container.py",
+    "sut/tomlkit/exceptions.py",
+    "sut/tomlkit/items.py",
+    "sut/tomlkit/parser.py",
+    "sut/tomlkit/source.py",
+]
 also_copy = ["tests/"]
 pytest_add_cli_args_test_selection = ["tests/test_tomlkit_mutmut_smoke.py"]
 mutants_dir = ".mutmut-cache"

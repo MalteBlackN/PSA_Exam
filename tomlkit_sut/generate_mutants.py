@@ -1,4 +1,4 @@
-"""Export selected mutmut mutations into separate TOMLKit parser snapshots."""
+"""Export selected mutmut mutations into separate TOMLKit snapshots."""
 
 import argparse
 import json
@@ -40,7 +40,7 @@ def main() -> None:
             raise FileExistsError(f"Refusing to overwrite {destination}")
     if not (CACHE / "sut" / "tomlkit" / "parser.py").is_file():
         raise FileNotFoundError(
-            "Run 'mutmut run' from tomlkit_sut to generate its parser cache first"
+            "Run 'mutmut run' from tomlkit_sut to generate its mutation cache first"
         )
 
     with tempfile.TemporaryDirectory(prefix="mutmut-tomlkit-export-") as directory:

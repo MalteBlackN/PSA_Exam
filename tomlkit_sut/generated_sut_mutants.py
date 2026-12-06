@@ -50,7 +50,7 @@ def load_generated_mutants() -> list[GeneratedMutant]:
             raise ValueError(f"Invalid mutation type for {name}: {mutation_type!r}")
         if not isinstance(mutmut_id, str) or not mutmut_id:
             raise ValueError(f"Invalid mutmut ID for {name}: {mutmut_id!r}")
-        if not isinstance(witness, str) or not witness:
+        if not isinstance(witness, str):
             raise ValueError(f"Invalid witness for {name}: {witness!r}")
         seen.add(name)
 

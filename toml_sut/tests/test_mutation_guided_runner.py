@@ -39,7 +39,7 @@ class MutationGuidedRunnerTests(unittest.TestCase):
 
         fuzzer.runs(self.runner, trials=3)
 
-        self.assertEqual(self.runner.inputs_tested, 3)
+        self.assertEqual(len(fuzzer.inputs), 3)
         self.assertGreaterEqual(len(fuzzer.population), 2)
 
     def test_nan_values_do_not_kill_an_identical_parser(self):
@@ -48,6 +48,28 @@ class MutationGuidedRunnerTests(unittest.TestCase):
             with self.subTest(inp=inp):
                 runner.run(inp)
                 self.assertEqual(runner.coverage(), set())
+
+    def test_comparison_distinguishes_return_and_exception_types(self):
+        def raises(error):
+            def parser(_inp):
+                raise error
+            return parser
+
+        original = raises(ValueError("original"))
+        mutants = [
+            MutantParser(raises(ValueError("different message"))),
+            MutantParser(raises(TypeError("different type"))),
+            MutantParser(lambda _inp: None),
+        ]
+        runner = MutationGuidedRunner(original, mutants)
+        self.assertEqual(runner.run("input"), ("input", runner.PASS))
+        self.assertEqual(runner.coverage(), {1, 2})
+        self.assertEqual(runner.mutant_kill_scores, [0, 1, 1])
+
+        runner = MutationGuidedRunner(lambda _inp: None, [mutants[0]])
+        self.assertEqual(runner.run("input"), ("input", runner.PASS))
+        self.assertEqual(runner.coverage(), {0})
+
     def test_rarity_schedule_favors_seeds_killing_rare_mutants(self):
         schedule = MutationRaritySchedule([99, 1])
         frequent_killer = Seed("frequent")
