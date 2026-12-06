@@ -15,6 +15,8 @@ from plots.plot_results import (
     GREYBOX, LABELS, METRICS, compare_methods, load_fixed_results, load_results, main, plot_comparison,
 )
 from plots.mutation_kill_growth import measure
+from plots.coverage_growth import main as coverage_growth_main
+from plots.mutation_kill_growth import main as mutation_kill_growth_main
 import matplotlib.pyplot as plt
 from run_fuzzing import measure_line_coverage, score_corpus, write_inputs
 from toml_sut.generated_sut_mutants import load_generated_mutants
@@ -248,6 +250,16 @@ class PlotResultsTests(unittest.TestCase):
         for count in (20, len(inputs)):
             score = score_corpus(inputs[:count], training + heldout, len(training))
             self.assertEqual(counts[count], score.heldout_mutants_killed)
+
+    def test_growth_replays_reject_tomlkit_results(self):
+        pd.DataFrame([dict(row, sut="tomlkit") for row in self.rows]).to_csv(
+            self.results, index=False
+        )
+        for growth_main in (coverage_growth_main, mutation_kill_growth_main):
+            with self.subTest(growth=growth_main.__module__):
+                with patch("sys.argv", ["growth", str(self.results)]):
+                    with self.assertRaisesRegex(ValueError, "only TOMLI"):
+                        growth_main()
 
 
 if __name__ == "__main__":

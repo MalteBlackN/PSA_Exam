@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from tomlkit.exceptions import ParseError
-from tomlkit.exceptions import UnexpectedCharError
+from .exceptions import ParseError
+from .exceptions import UnexpectedCharError
 
 
 class _State:

@@ -1,0 +1,191 @@
+[
+  {
+    "name": "array_value_dispatch",
+    "group": "training",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_10",
+    "witness": "value = [1]"
+  },
+  {
+    "name": "inline_table_value_dispatch",
+    "group": "heldout",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_13",
+    "witness": "value = { key = 1 }"
+  },
+  {
+    "name": "table_value_dispatch",
+    "group": "training",
+    "mutation_type": "string.wrap",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_2",
+    "witness": "[section]\nvalue = 1"
+  },
+  {
+    "name": "top_level_table_dispatch",
+    "group": "training",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1parse__mutmut_5",
+    "witness": "value = 1"
+  },
+  {
+    "name": "basic_string_dispatch",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_3",
+    "witness": "value = \"hello\""
+  },
+  {
+    "name": "leading_zero_check",
+    "group": "heldout",
+    "mutation_type": "operator",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_10",
+    "witness": "value = 0"
+  },
+  {
+    "name": "top_level_loop_condition",
+    "group": "training",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_item__mutmut_6",
+    "witness": "value=1"
+  },
+  {
+    "name": "key_value_whitespace_membership",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_key_value__mutmut_9",
+    "witness": "key = 1"
+  },
+  {
+    "name": "number_character_membership",
+    "group": "heldout",
+    "mutation_type": "keyword",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_77",
+    "witness": "value = 0x10"
+  },
+  {
+    "name": "parse_nonempty_document",
+    "group": "training",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1parse__mutmut_4",
+    "witness": "value = 1"
+  },
+  {
+    "name": "comment_end_check",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_comment_trail__mutmut_18",
+    "witness": "value = 1 # note"
+  },
+  {
+    "name": "table_header_advance",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_15",
+    "witness": "[[section]]\nvalue = 1"
+  },
+  {
+    "name": "true_value_dispatch_index",
+    "group": "training",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_6",
+    "witness": "value = true"
+  },
+  {
+    "name": "boolean_consume_length",
+    "group": "heldout",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_bool__mutmut_9",
+    "witness": "value = false"
+  },
+  {
+    "name": "number_base_conversion",
+    "group": "heldout",
+    "mutation_type": "number",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_7",
+    "witness": "value = -1"
+  },
+  {
+    "name": "value_character_assignment",
+    "group": "training",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_1",
+    "witness": "value = 1"
+  },
+  {
+    "name": "array_element_collection",
+    "group": "heldout",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_array__mutmut_2",
+    "witness": "value = [1]"
+  },
+  {
+    "name": "raw_number_assignment",
+    "group": "heldout",
+    "mutation_type": "assignment",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_34",
+    "witness": "value = -1"
+  },
+  {
+    "name": "peek_buffer_assembly",
+    "group": "training",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_peek__mutmut_9",
+    "witness": "value = inf"
+  },
+  {
+    "name": "escaped_continuation_whitespace",
+    "group": "heldout",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_escaped_char__mutmut_6",
+    "witness": "value = \"\"\"\\\n  first\n  second\"\"\""
+  },
+  {
+    "name": "crlf_multiline_opening",
+    "group": "heldout",
+    "mutation_type": "assignment.augmented",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_31",
+    "witness": "value = \"\"\"\r\ntext\"\"\""
+  },
+  {
+    "name": "array_parser_callback",
+    "group": "training",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_11",
+    "witness": "value = [1]"
+  },
+  {
+    "name": "key_whitespace_argument",
+    "group": "heldout",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_key_value__mutmut_2",
+    "witness": "key = 1"
+  },
+  {
+    "name": "quoted_key_lookup",
+    "group": "heldout",
+    "mutation_type": "argument.removal",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_quoted_key__mutmut_4",
+    "witness": "\"quoted key\" = 1"
+  },
+  {
+    "name": "item_loop_condition",
+    "group": "training",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_item__mutmut_1",
+    "witness": "# note\nvalue=1"
+  },
+  {
+    "name": "array_loop_condition",
+    "group": "heldout",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_array__mutmut_4",
+    "witness": "value = [1]"
+  },
+  {
+    "name": "table_aot_flag",
+    "group": "heldout",
+    "mutation_type": "name",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_12",
+    "witness": "[section]\nvalue = 1"
+  }
+]

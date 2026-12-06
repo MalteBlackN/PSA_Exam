@@ -40,6 +40,8 @@ def main():
     results, mutant_count = load_fixed_results(args.results)
     compare_methods(results, BASELINE)
     baseline = results[results["strategy"].isin(BASELINE)]
+    if "sut" in baseline and not baseline["sut"].eq("tomli").all():
+        raise ValueError("Mutation kill growth replay currently supports only TOMLI results")
     if baseline["input_count"].nunique() != 1 or baseline["input_count"].iloc[0] < 20:
         raise ValueError("Runs must have the same input count, with at least 20 inputs")
 

@@ -54,7 +54,8 @@ supplementary baseline was run separately for the existing three- and
 
 ## Coverage growth
 
-Replay the saved baseline inputs and plot their cumulative line coverage:
+Replay the saved TOMLI baseline inputs and plot their cumulative line coverage
+(the growth replay scripts do not yet support TOMLKit):
 
 ```sh
 python -m plots.coverage_growth fuzzing_outputs/report_20/experiment_results.csv

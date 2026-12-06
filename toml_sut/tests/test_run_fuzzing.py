@@ -320,7 +320,7 @@ class FuzzingExperimentTests(unittest.TestCase):
             self.assertTrue((html_dir / "index.html").is_file())
             self.assertGreater(len(list(html_dir.glob("*.html"))), 1)
             index = (html_dir / "index.html").read_text(encoding="utf-8")
-            text = re.sub(r"<[^>]+>", "", index)
+            text = re.sub(r"<[^>]+>", "", index).replace("\\", "/")
             self.assertIn("toml_sut/sut/tomli/_parser.py", text)
             self.assertNotIn("generated_mutants/", text)
 

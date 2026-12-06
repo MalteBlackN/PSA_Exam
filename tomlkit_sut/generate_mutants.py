@@ -1,4 +1,4 @@
-"""Export the selected mutmut mutations into separate TOML parser snapshots."""
+"""Export selected mutmut mutations into separate TOMLKit parser snapshots."""
 
 import argparse
 import json
@@ -10,8 +10,8 @@ import tempfile
 from pathlib import Path
 
 TOML_ROOT = Path(__file__).resolve().parent
-ROOT = TOML_ROOT.parent
 OUTPUT = TOML_ROOT / "generated_mutants"
+CACHE = TOML_ROOT / ".mutmut-cache"
 
 
 def main() -> None:
@@ -26,6 +26,8 @@ def main() -> None:
             raise ValueError(f"Invalid generated mutant name: {name!r}")
         if name in known:
             raise ValueError(f"Duplicate generated mutant name: {name}")
+        if not isinstance(entry.get("mutmut_id"), str):
+            raise ValueError(f"Missing mutmut_id for generated mutant: {name}")
         known.add(name)
     if args.names:
         unknown = set(args.names) - known
@@ -36,37 +38,32 @@ def main() -> None:
     for destination in destinations:
         if destination.exists():
             raise FileExistsError(f"Refusing to overwrite {destination}")
-    cache = ROOT / ".mutmut-cache"
-    if not (cache / "toml_sut" / "sut" / "tomli" / "_parser.py").is_file():
+    if not (CACHE / "sut" / "tomlkit" / "parser.py").is_file():
         raise FileNotFoundError(
-            "Run 'mutmut run' from the repository root to generate a cache "
-            "for toml_sut/sut first"
+            "Run 'mutmut run' from tomlkit_sut to generate its parser cache first"
         )
 
-    with tempfile.TemporaryDirectory(prefix="mutmut-export-") as directory:
+    with tempfile.TemporaryDirectory(prefix="mutmut-tomlkit-export-") as directory:
         workspace = Path(directory)
-        shutil.copytree(cache, workspace / ".mutmut-cache")
-        shutil.copy2(ROOT / "pyproject.toml", workspace / "pyproject.toml")
+        shutil.copytree(CACHE, workspace / ".mutmut-cache")
+        shutil.copy2(TOML_ROOT / "pyproject.toml", workspace / "pyproject.toml")
 
         for entry, destination in zip(manifest, destinations):
             shutil.copytree(
                 TOML_ROOT / "sut",
-                workspace / "toml_sut" / "sut",
+                workspace / "sut",
                 ignore=shutil.ignore_patterns("__pycache__"),
             )
             mutant_id = entry["mutmut_id"]
-            if mutant_id.startswith("sut.tomli."):
-                mutant_id = "toml_sut." + mutant_id
             subprocess.run(
                 [sys.executable, "-m", "mutmut", "apply", mutant_id],
                 cwd=workspace,
                 check=True,
             )
-            shutil.copytree(
-                workspace / "toml_sut" / "sut" / "tomli", destination / "tomli"
-            )
-            shutil.rmtree(workspace / "toml_sut" / "sut")
-            print(f"Exported {entry['name']}: {mutant_id}")
+            shutil.copytree(workspace / "sut" / "tomlkit", destination / "tomlkit")
+            shutil.rmtree(workspace / "sut")
+            printable_id = mutant_id.encode("ascii", "backslashreplace").decode("ascii")
+            print(f"Exported {entry['name']}: {printable_id}")
 
 
 if __name__ == "__main__":

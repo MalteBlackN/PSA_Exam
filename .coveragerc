@@ -1,0 +1,7 @@
+[run]
+omit =
+    */tomlkit_sut/sut/tomlkit/toml_file.py
+
+[report]
+exclude_also =
+    ^\s*def (dump|dumps|write|as_string|_render[^ (]*)\b

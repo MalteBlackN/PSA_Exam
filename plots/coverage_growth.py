@@ -64,6 +64,8 @@ def main():
     results, _ = load_fixed_results(args.results)
     compare_methods(results, BASELINE)
     baseline = results[results["strategy"].isin(BASELINE)]
+    if "sut" in baseline and not baseline["sut"].eq("tomli").all():
+        raise ValueError("Coverage growth replay currently supports only TOMLI results")
     if baseline["input_count"].nunique() != 1:
         raise ValueError("Coverage curves need the same input count in every run")
     output = args.output_dir or args.results.parent / "plots"
