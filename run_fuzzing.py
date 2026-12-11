@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -44,6 +45,7 @@ STRATEGIES: tuple[Strategy, ...] = (
     "mutation_score", "mutation_validity", "mutation_base", "mutation_base_uniform",
 )
 SUTName = Literal["tomli", "tomlkit"]
+MutantCohort = Literal["witnessed", "survivors"]
 TOMLKIT_STRATEGIES: tuple[Strategy, ...] = ("grammar", "coverage", "mutation", "mutation_score")
 SEED_COUNT = 20
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -58,8 +60,10 @@ class SUTConfig:
     coverage_source: str
 
 
-def _sut_config(sut: SUTName) -> SUTConfig:
+def _sut_config(sut: SUTName, mutant_cohort: MutantCohort = "witnessed") -> SUTConfig:
     if sut == "tomli":
+        if mutant_cohort != "witnessed":
+            raise ValueError("The survivors cohort is available only for TOMLKit")
         return SUTConfig(
             toml_parser,
             TomlMutator,
@@ -79,7 +83,7 @@ def _sut_config(sut: SUTName) -> SUTConfig:
             tomlkit_parser,
             TomlkitMutator,
             load_tomlkit_manual,
-            load_tomlkit_generated,
+            partial(load_tomlkit_generated, cohort=mutant_cohort),
             "tomlkit_sut.sut.tomlkit",
         )
     raise ValueError(f"Unknown SUT: {sut}")
@@ -317,6 +321,7 @@ def run_experiments(
     strategies: tuple[Strategy, ...] | None = None,
     time_budget_seconds: float | None = None,
     sut: SUTName = "tomli",
+    mutant_cohort: MutantCohort = "witnessed",
 ) -> list[dict[str, object]]:
     if trials < 1:
         raise ValueError("trials must be positive")
@@ -333,7 +338,7 @@ def run_experiments(
     if len(set(strategies)) != len(strategies):
         raise ValueError("Strategies must not contain duplicates")
 
-    sut_config = _sut_config(sut)
+    sut_config = _sut_config(sut, mutant_cohort)
     manual_mutants = sut_config.load_manual_mutants() if sut == "tomlkit" else []
     generated = sut_config.load_generated_mutants()
     training_mutants = [mutant for mutant in generated if mutant.group == "training"]
@@ -391,6 +396,7 @@ def run_experiments(
             results.append(
                 {
                     "sut": sut,
+                    "mutant_cohort": mutant_cohort if sut == "tomlkit" else "not_applicable",
                     "run_seed": run_seed,
                     "strategy": strategy,
                     "trials": trials if time_budget_seconds is None else None,
@@ -455,6 +461,12 @@ def main(argv: list[str] | None = None) -> None:
         description="Compare grammar-, coverage-, and mutation-guided TOML fuzzing."
     )
     parser.add_argument("--sut", choices=("tomli", "tomlkit"), default="tomli")
+    parser.add_argument(
+        "--mutant-cohort",
+        choices=("witnessed", "survivors"),
+        default="witnessed",
+        help="Generated TOMLKit mutant set to use",
+    )
     budget = parser.add_mutually_exclusive_group()
     budget.add_argument("--trials", type=int, default=2000)
     budget.add_argument("--time-budget", type=float, help="Fuzzing seconds per run")
@@ -470,13 +482,30 @@ def main(argv: list[str] | None = None) -> None:
             TOMLKIT_STRATEGIES if args.sut == "tomlkit" else STRATEGIES
         )
     )
-    output_dir = args.output_dir or Path(
-        ("fuzzing_outputs/tomlkit_time_budget" if args.time_budget is not None else "fuzzing_outputs/tomlkit")
-        if args.sut == "tomlkit" else
-        ("fuzzing_outputs/time_budget_fresh" if args.time_budget is not None else "fuzzing_outputs/report_fresh")
-    )
+    if args.output_dir is not None:
+        output_dir = args.output_dir
+    elif args.sut == "tomlkit":
+        output_name = "tomlkit"
+        if args.mutant_cohort == "survivors":
+            output_name += "_survivors"
+        if args.time_budget is not None:
+            output_name += "_time_budget"
+        output_dir = Path(f"fuzzing_outputs/{output_name}")
+    else:
+        output_dir = Path(
+            "fuzzing_outputs/time_budget_fresh"
+            if args.time_budget is not None
+            else "fuzzing_outputs/report_fresh"
+        )
     run_experiments(
-        args.trials, args.repeats, args.seed, output_dir, strategies, args.time_budget, sut=args.sut
+        args.trials,
+        args.repeats,
+        args.seed,
+        output_dir,
+        strategies,
+        args.time_budget,
+        sut=args.sut,
+        mutant_cohort=args.mutant_cohort,
     )
 
 

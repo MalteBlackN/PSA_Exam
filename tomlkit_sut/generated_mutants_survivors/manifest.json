@@ -1,0 +1,522 @@
+[
+  {
+    "name": "survivor_001",
+    "group": "training",
+    "mutation_type": "assignment-rewrite",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_string__mutmut_131",
+    "source_file": "parser.py",
+    "function": "Parser._parse_string",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_002",
+    "group": "training",
+    "mutation_type": "call-expression-rewrite",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1item__mutmut_4",
+    "source_file": "container.py",
+    "function": "Container.item",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_003",
+    "group": "training",
+    "mutation_type": "call.arguments",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1_previous_item_with_index__mutmut_9",
+    "source_file": "container.py",
+    "function": "Container._previous_item_with_index",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_004",
+    "group": "training",
+    "mutation_type": "expression-rewrite",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_table__mutmut_261",
+    "source_file": "parser.py",
+    "function": "Parser._parse_table",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_005",
+    "group": "training",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1__init____mutmut_4",
+    "source_file": "container.py",
+    "function": "Container.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_006",
+    "group": "training",
+    "mutation_type": "literal.boolean",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1_ArrayItemGroup\u01c1__bool____mutmut_4",
+    "source_file": "items.py",
+    "function": "_ArrayItemGroup.__bool__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_007",
+    "group": "training",
+    "mutation_type": "literal.number",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1append__mutmut_42",
+    "source_file": "container.py",
+    "function": "Container.append",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_008",
+    "group": "training",
+    "mutation_type": "literal.string",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_peek__mutmut_8",
+    "source_file": "parser.py",
+    "function": "Parser._peek",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_009",
+    "group": "training",
+    "mutation_type": "operator.boolean",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Array\u01c1_reindex__mutmut_4",
+    "source_file": "items.py",
+    "function": "Array._reindex",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_010",
+    "group": "training",
+    "mutation_type": "operator.comparison",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Table\u01c1raw_append__mutmut_15",
+    "source_file": "items.py",
+    "function": "Table.raw_append",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_011",
+    "group": "heldout",
+    "mutation_type": "assignment-rewrite",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_nested__mutmut_1",
+    "source_file": "parser.py",
+    "function": "Parser._parse_nested",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_012",
+    "group": "heldout",
+    "mutation_type": "call-expression-rewrite",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1unwrap__mutmut_20",
+    "source_file": "container.py",
+    "function": "Container.unwrap",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_013",
+    "group": "heldout",
+    "mutation_type": "call.arguments",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1__contains____mutmut_22",
+    "source_file": "container.py",
+    "function": "Container.__contains__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_014",
+    "group": "heldout",
+    "mutation_type": "call.arguments",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1AbstractTable\u01c1__init____mutmut_10",
+    "source_file": "items.py",
+    "function": "AbstractTable.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_015",
+    "group": "heldout",
+    "mutation_type": "call.arguments",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_bare_key__mutmut_22",
+    "source_file": "parser.py",
+    "function": "Parser._parse_bare_key",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_016",
+    "group": "heldout",
+    "mutation_type": "call.arguments",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_comment_trail__mutmut_52",
+    "source_file": "parser.py",
+    "function": "Parser._parse_comment_trail",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_017",
+    "group": "heldout",
+    "mutation_type": "call.arguments",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1_StateHandler\u01c1__call____mutmut_8",
+    "source_file": "source.py",
+    "function": "_StateHandler.__call__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_018",
+    "group": "heldout",
+    "mutation_type": "call.keywords",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1parse_error__mutmut_7",
+    "source_file": "source.py",
+    "function": "Source.parse_error",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_019",
+    "group": "heldout",
+    "mutation_type": "control-transfer",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1parse__mutmut_10",
+    "source_file": "parser.py",
+    "function": "Parser.parse",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_020",
+    "group": "heldout",
+    "mutation_type": "expression-rewrite",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_value__mutmut_98",
+    "source_file": "parser.py",
+    "function": "Parser._parse_value",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_021",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Array\u01c1_group_values__mutmut_26",
+    "source_file": "items.py",
+    "function": "Array._group_values",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_022",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Null\u01c1__init____mutmut_1",
+    "source_file": "items.py",
+    "function": "Null.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_023",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Table\u01c1__init____mutmut_8",
+    "source_file": "items.py",
+    "function": "Table.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_024",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Whitespace\u01c1__init____mutmut_3",
+    "source_file": "items.py",
+    "function": "Whitespace.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_025",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_item__mutmut_30",
+    "source_file": "parser.py",
+    "function": "Parser._parse_item",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_026",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1inc__mutmut_1",
+    "source_file": "parser.py",
+    "function": "Parser.inc",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_027",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1advance_until__mutmut_14",
+    "source_file": "source.py",
+    "function": "Source.advance_until",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_028",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1consume__mutmut_16",
+    "source_file": "source.py",
+    "function": "Source.consume",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_029",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1_StateHandler\u01c1__exit____mutmut_4",
+    "source_file": "source.py",
+    "function": "_StateHandler.__exit__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_030",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1_State\u01c1__enter____mutmut_3",
+    "source_file": "source.py",
+    "function": "_State.__enter__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_031",
+    "group": "heldout",
+    "mutation_type": "expression-to-literal",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1_State\u01c1__init____mutmut_4",
+    "source_file": "source.py",
+    "function": "_State.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_032",
+    "group": "heldout",
+    "mutation_type": "literal.boolean",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Array\u01c1__init____mutmut_1",
+    "source_file": "items.py",
+    "function": "Array.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_033",
+    "group": "heldout",
+    "mutation_type": "literal.boolean",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1advance_while__mutmut_12",
+    "source_file": "source.py",
+    "function": "Source.advance_while",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_034",
+    "group": "heldout",
+    "mutation_type": "literal.none",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_array__mutmut_3",
+    "source_file": "parser.py",
+    "function": "Parser._parse_array",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_035",
+    "group": "heldout",
+    "mutation_type": "literal.none",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_bare_key__mutmut_17",
+    "source_file": "parser.py",
+    "function": "Parser._parse_bare_key",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_036",
+    "group": "heldout",
+    "mutation_type": "literal.number",
+    "mutmut_id": "sut.tomlkit.container.x_ends_with_whitespace__mutmut_9",
+    "source_file": "container.py",
+    "function": "ends_with_whitespace",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_037",
+    "group": "heldout",
+    "mutation_type": "literal.number",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1__init____mutmut_5",
+    "source_file": "source.py",
+    "function": "Source.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_038",
+    "group": "heldout",
+    "mutation_type": "literal.string",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Array\u01c1unwrap__mutmut_6",
+    "source_file": "items.py",
+    "function": "Array.unwrap",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_039",
+    "group": "heldout",
+    "mutation_type": "literal.string",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1Integer\u01c1__init____mutmut_10",
+    "source_file": "items.py",
+    "function": "Integer.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_040",
+    "group": "heldout",
+    "mutation_type": "literal.string",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1SingleKey\u01c1__init____mutmut_4",
+    "source_file": "items.py",
+    "function": "SingleKey.__init__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_041",
+    "group": "heldout",
+    "mutation_type": "literal.string",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_key_value__mutmut_36",
+    "source_file": "parser.py",
+    "function": "Parser._parse_key_value",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_042",
+    "group": "heldout",
+    "mutation_type": "literal.string",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_simple_key__mutmut_3",
+    "source_file": "parser.py",
+    "function": "Parser._parse_simple_key",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_043",
+    "group": "heldout",
+    "mutation_type": "name/reference",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_68",
+    "source_file": "parser.py",
+    "function": "Parser._parse_number",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_044",
+    "group": "heldout",
+    "mutation_type": "operator.augmented-assignment",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_key__mutmut_7",
+    "source_file": "parser.py",
+    "function": "Parser._parse_key",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_045",
+    "group": "heldout",
+    "mutation_type": "operator.binary",
+    "mutmut_id": "sut.tomlkit.source.x\u01c1Source\u01c1_to_linecol__mutmut_7",
+    "source_file": "source.py",
+    "function": "Source._to_linecol",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_046",
+    "group": "heldout",
+    "mutation_type": "operator.boolean",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1StringType\u01c1is_basic__mutmut_1",
+    "source_file": "items.py",
+    "function": "StringType.is_basic",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_047",
+    "group": "heldout",
+    "mutation_type": "operator.boolean",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_merge_ws__mutmut_4",
+    "source_file": "parser.py",
+    "function": "Parser._merge_ws",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_048",
+    "group": "heldout",
+    "mutation_type": "operator.comparison",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1_validate_out_of_order_table__mutmut_3",
+    "source_file": "container.py",
+    "function": "Container._validate_out_of_order_table",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_049",
+    "group": "heldout",
+    "mutation_type": "operator.comparison",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1StringType\u01c1is_singleline__mutmut_3",
+    "source_file": "items.py",
+    "function": "StringType.is_singleline",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_050",
+    "group": "heldout",
+    "mutation_type": "operator.comparison",
+    "mutmut_id": "sut.tomlkit.items.x\u01c1_ArrayItemGroup\u01c1__iter____mutmut_1",
+    "source_file": "items.py",
+    "function": "_ArrayItemGroup.__iter__",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_051",
+    "group": "heldout",
+    "mutation_type": "operator.unary",
+    "mutmut_id": "sut.tomlkit.container.x\u01c1Container\u01c1_previous_item__mutmut_8",
+    "source_file": "container.py",
+    "function": "Container._previous_item",
+    "witness": null,
+    "mutmut_status": "survived"
+  },
+  {
+    "name": "survivor_052",
+    "group": "heldout",
+    "mutation_type": "value/structure",
+    "mutmut_id": "sut.tomlkit.parser.x\u01c1Parser\u01c1_parse_number__mutmut_119",
+    "source_file": "parser.py",
+    "function": "Parser._parse_number",
+    "witness": null,
+    "mutmut_status": "survived"
+  }
+]

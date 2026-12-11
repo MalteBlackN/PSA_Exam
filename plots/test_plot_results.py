@@ -336,6 +336,16 @@ class PlotResultsTests(unittest.TestCase):
             )
             self.assertEqual(counts[count], score.generated_heldout_mutants_killed)
 
+    def test_mutation_growth_measure_selects_mutant_cohort(self):
+        config = SimpleNamespace(parser=object())
+        with patch("plots.mutation_kill_growth._sut_config", return_value=config) as sut_config:
+            with patch("plots.mutation_kill_growth.MutationGuidedRunner"):
+                self.assertEqual(
+                    measure([], [], sut="tomlkit", mutant_cohort="survivors"),
+                    [0],
+                )
+        sut_config.assert_called_once_with("tomlkit", "survivors")
+
     def test_best_mutation_growth_compares_pilot_selected_strategies(self):
         methods = ("grammar", "coverage_uniform", "mutation_uniform")
         config = SimpleNamespace(load_generated_mutants=lambda: [

@@ -24,8 +24,8 @@ BEST_NAMES = {
 }
 
 
-def measure(inputs, mutants, sut="tomli"):
-    runner = MutationGuidedRunner(_sut_config(sut).parser, mutants)
+def measure(inputs, mutants, sut="tomli", mutant_cohort="witnessed"):
+    runner = MutationGuidedRunner(_sut_config(sut, mutant_cohort).parser, mutants)
     killed = set()
     counts = [0]
     for inp in inputs:
@@ -46,10 +46,31 @@ def main():
         "--best-configurations", action="store_true",
         help="Compare grammar with the coverage and mutation configurations selected in the TOMLI pilot",
     )
+    parser.add_argument(
+        "--mutant-cohort",
+        choices=("witnessed", "survivors"),
+        help="Generated TOMLKit cohort to replay when the results file does not record one",
+    )
     args = parser.parse_args()
 
     results, mutant_count = load_fixed_results(args.results)
     sut = results_sut(results)
+    recorded_cohort = None
+    if sut == "tomlkit" and "mutant_cohort" in results:
+        cohorts = results["mutant_cohort"].dropna().unique()
+        if len(cohorts) != 1 or cohorts[0] not in ("witnessed", "survivors"):
+            raise ValueError("Results must use exactly one supported TOMLKit mutant cohort")
+        recorded_cohort = cohorts[0]
+    if (
+        args.mutant_cohort is not None
+        and recorded_cohort is not None
+        and args.mutant_cohort != recorded_cohort
+    ):
+        raise ValueError("Requested mutant cohort differs from the results file")
+    mutant_cohort = args.mutant_cohort or recorded_cohort or "witnessed"
+
+    if sut != "tomlkit" and mutant_cohort != "witnessed":
+        raise ValueError("The survivors cohort is available only for TOMLKit")
     methods = BEST if args.best_configurations else baseline_methods(results)
     names = BEST_NAMES if args.best_configurations else NAMES
     filename = "best_mutation_kill_growth" if args.best_configurations else "mutation_kill_growth"
@@ -60,7 +81,11 @@ def main():
     if baseline["input_count"].nunique() != 1 or baseline["input_count"].iloc[0] < 20:
         raise ValueError("Runs must have the same input count, with at least 20 inputs")
 
-    mutants = [mutant for mutant in _sut_config(sut).load_generated_mutants() if mutant.group == "heldout"]
+    mutants = [
+        mutant
+        for mutant in _sut_config(sut, mutant_cohort).load_generated_mutants()
+        if mutant.group == "heldout"
+    ]
     mutant_ids = {f"generated_{mutant.name}" for mutant in mutants}
     for value in baseline["heldout_mutants"]:
         if {name for name in value.split(";") if name.startswith("generated_")} != mutant_ids:
@@ -75,7 +100,7 @@ def main():
         inputs = [ast.literal_eval(line.split(": ", 1)[1]) for line in lines]
         if len(inputs) != row.input_count:
             raise ValueError(f"Input count differs from saved result for {path}")
-        counts = measure(inputs, mutants, sut)
+        counts = measure(inputs, mutants, sut, mutant_cohort)
         if counts[-1] != row.generated_heldout_mutants_killed:
             raise ValueError(f"Replayed mutant kills differ from saved result for {path}")
         rows.extend(

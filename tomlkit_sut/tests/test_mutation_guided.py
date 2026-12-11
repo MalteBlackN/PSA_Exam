@@ -1,3 +1,4 @@
+import ast
 import io
 import json
 import re
@@ -18,6 +19,7 @@ from run_fuzzing import (
     write_inputs,
 )
 from tomlkit_sut.generated_sut_mutants import load_generated_mutants
+from tomlkit_sut.select_survivor_mutants import allocate_quotas, classify_change
 from tomlkit_sut.sut.harness import tomlkit_parser
 from tomlkit_sut.toml_mutator import TomlMutator
 from tomlkit_sut.tomlkit_mutants import load_mutants
@@ -62,22 +64,50 @@ class TomlkitMutationTests(unittest.TestCase):
         mutants = load_generated_mutants()
         for mutant in mutants:
             with self.subTest(mutant=mutant.name):
+                self.assertIsNotNone(mutant.witness)
                 runner = MutationGuidedRunner(tomlkit_parser, [mutant])
                 runner.run(mutant.witness)
                 self.assertEqual(runner.coverage(), {0})
 
+    def test_survivor_cohort_is_unwitnessed_and_category_diverse(self):
+        mutants = load_generated_mutants(cohort="survivors")
+        self.assertEqual(len(mutants), 52)
+        self.assertEqual(sum(mutant.group == "training" for mutant in mutants), 10)
+        self.assertEqual(sum(mutant.group == "heldout" for mutant in mutants), 42)
+        self.assertTrue(all(mutant.witness is None for mutant in mutants))
+        self.assertGreaterEqual(len({mutant.mutation_type for mutant in mutants}), 10)
+
+    def test_survivor_selection_covers_rare_categories_and_weights_common_ones(self):
+        quotas = allocate_quotas({"common": 80, "less_common": 4, "rare": 1}, 6)
+        self.assertEqual(sum(quotas.values()), 6)
+        self.assertTrue(all(quotas[category] >= 1 for category in quotas))
+        self.assertGreater(quotas["common"], quotas["less_common"])
+        self.assertEqual(quotas["rare"], 1)
+
+    def test_mutation_categories_follow_ast_changes(self):
+        comparison_change = (
+            ("Compare.ops", "[0]"),
+            ast.Is(),
+            ast.IsNot(),
+            "node",
+        )
+        self.assertEqual(classify_change(comparison_change), "operator.comparison")
+        literal_change = (("Constant.value",), 1, 2, "value")
+        self.assertEqual(classify_change(literal_change), "literal.number")
+
     def test_each_snapshot_changes_its_declared_source_file_only(self):
         root = Path(__file__).resolve().parents[1]
-        manifest = json.loads((root / "generated_mutants" / "manifest.json").read_text())
         original = root / "sut" / "tomlkit"
-        for entry in manifest:
-            with self.subTest(mutant=entry["name"]):
-                snapshot = root / "generated_mutants" / entry["name"] / "tomlkit"
-                changed = [
-                    path.name for path in original.glob("*.py")
-                    if path.read_bytes() != (snapshot / path.name).read_bytes()
-                ]
-                self.assertEqual(changed, [entry["source_file"]])
+        for cohort_dir in ("generated_mutants", "generated_mutants_survivors"):
+            manifest = json.loads((root / cohort_dir / "manifest.json").read_text())
+            for entry in manifest:
+                with self.subTest(cohort=cohort_dir, mutant=entry["name"]):
+                    snapshot = root / cohort_dir / entry["name"] / "tomlkit"
+                    changed = [
+                        path.name for path in original.glob("*.py")
+                        if path.read_bytes() != (snapshot / path.name).read_bytes()
+                    ]
+                    self.assertEqual(changed, [entry["source_file"]])
 
     def test_handcrafted_mutants_change_parser_behavior(self):
         witnesses = (
@@ -123,6 +153,34 @@ class TomlkitMutationTests(unittest.TestCase):
         self.assertEqual(heldout_ids[:5], [f"mutant_{index}" for index in range(1, 6)])
         self.assertLessEqual(rows[0]["generated_heldout_mutants_killed"], 42)
 
+    def test_experiment_can_load_survivor_cohort(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "run_fuzzing.generate_initial_seeds",
+                return_value=["enabled = true"],
+            ):
+                with patch(
+                    "run_fuzzing.run_strategy",
+                    return_value=(["enabled = true"], 0.0, None),
+                ):
+                    with patch("run_fuzzing.measure_line_coverage", return_value=0.0):
+                        with redirect_stdout(io.StringIO()):
+                            rows = run_experiments(
+                                1,
+                                1,
+                                42,
+                                Path(directory),
+                                sut="tomlkit",
+                                mutant_cohort="survivors",
+                            )
+
+        self.assertEqual(rows[0]["mutant_cohort"], "survivors")
+        self.assertEqual(len(rows[0]["training_mutants"].split(";")), 10)
+        heldout_ids = rows[0]["heldout_mutants"].split(";")
+        self.assertEqual(len(heldout_ids), 47)
+        self.assertEqual(sum(name.startswith("generated_") for name in heldout_ids), 42)
+        self.assertLessEqual(rows[0]["generated_heldout_mutants_killed"], 42)
+
     def test_generated_heldout_count_excludes_manual_mutants(self):
         generated = load_generated_mutants()
         training = [item for item in generated if item.group == "training"]
@@ -150,6 +208,12 @@ class TomlkitMutationTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[4], ("grammar", "coverage_uniform", "mutation_uniform"))
         self.assertEqual(run.call_args.args[5], 1)
         self.assertEqual(run.call_args.kwargs["sut"], "tomlkit")
+
+    def test_tomlkit_cli_selects_survivor_cohort_and_separate_output(self):
+        with patch("run_fuzzing.run_experiments") as run:
+            main(["--sut", "tomlkit", "--mutant-cohort", "survivors"])
+        self.assertEqual(run.call_args.args[3], Path("fuzzing_outputs/tomlkit_survivors"))
+        self.assertEqual(run.call_args.kwargs["mutant_cohort"], "survivors")
 
     def test_tomlkit_schedules_use_selected_parser_and_mutator(self):
         training = [item for item in load_generated_mutants() if item.group == "training"]

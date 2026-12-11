@@ -10,15 +10,25 @@ import tempfile
 from pathlib import Path
 
 TOML_ROOT = Path(__file__).resolve().parent
-OUTPUT = TOML_ROOT / "generated_mutants"
+OUTPUTS = {
+    "witnessed": TOML_ROOT / "generated_mutants",
+    "survivors": TOML_ROOT / "generated_mutants_survivors",
+}
 CACHE = TOML_ROOT / ".mutmut-cache"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--cohort",
+        choices=tuple(OUTPUTS),
+        default="witnessed",
+        help="Mutant cohort to export",
+    )
     parser.add_argument("names", nargs="*", help="Manifest names to export (default: all)")
     args = parser.parse_args()
-    manifest = json.loads((OUTPUT / "manifest.json").read_text(encoding="utf-8"))
+    output = OUTPUTS[args.cohort]
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     known = set()
     for entry in manifest:
         name = entry["name"]
@@ -34,7 +44,7 @@ def main() -> None:
         if unknown:
             parser.error(f"Unknown mutant names: {', '.join(sorted(unknown))}")
         manifest = [entry for entry in manifest if entry["name"] in args.names]
-    destinations = [OUTPUT / entry["name"] for entry in manifest]
+    destinations = [output / entry["name"] for entry in manifest]
     for destination in destinations:
         if destination.exists():
             raise FileExistsError(f"Refusing to overwrite {destination}")

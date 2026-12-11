@@ -68,6 +68,37 @@ The bundled parser uses package-relative imports so the SUT, mutation tests, and
 coverage reports all exercise `tomlkit_sut/sut/tomlkit`, not an installed
 TOMLKit package.
 
+## Unwitnessed survivor cohort
+
+The separate `survivors` cohort selects 52 mutations that survived mutmut's
+smoke tests and are visible in `mutmut browse` with shadowed mutants hidden.
+The current selection has 10 training and 42 held-out mutants across 18
+AST-derived mutation categories and all four source files with visible
+survivors. The 5 handcrafted mutants remain held out as before, so experiment
+reports score 47 held-out mutants in total.
+
+Selection does not search for or record distinguishing inputs. Candidates are
+categorized by their first differing Python AST node or field; one candidate
+is reserved per category, then the remaining slots are allocated in proportion
+to the category's remaining survivor count. Selection uses seed `39625` and
+prefers candidates from functions not already represented. The counts and
+selection details are in `generated_mutants_survivors/selection.json`.
+
+To select and export a cohort from the current mutmut cache, run
+`python select_survivor_mutants.py` from this directory, then run
+`python -m tomlkit_sut.generate_mutants --cohort survivors` from the repository
+root. The selector refuses to overwrite an existing cohort.
+
+Run the fuzzers against this set with:
+
+```powershell
+python run_fuzzing.py --sut tomlkit --mutant-cohort survivors --repeats 1
+```
+
+By default this writes to `fuzzing_outputs/tomlkit_survivors`, leaving the
+existing cohort's results untouched. The default `witnessed` cohort and its
+original output directory are unchanged.
+
 To regenerate mutmut's candidate set, run `mutmut run --max-children 1` from
 this directory. This may take a long time. After selecting entries and recording
 their witnesses in `generated_mutants/manifest.json`, export an individual
