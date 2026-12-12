@@ -71,7 +71,7 @@ def main():
     compare_methods(results, methods)
     baseline = results[results["strategy"].isin(methods)]
     sut = results_sut(results)
-    source = "toml_sut.sut.tomli" if sut == "tomli" else "tomlkit_sut.sut.tomlkit"
+    source = "suts.tomli.sut.tomli" if sut == "tomli" else "suts.tomlkit.sut.tomlkit"
     if baseline["input_count"].nunique() != 1:
         raise ValueError("Coverage curves need the same input count in every run")
     output = args.output_dir or args.results.parent / "plots"

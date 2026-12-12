@@ -20,7 +20,7 @@ from plots.coverage_growth import main as coverage_growth_main
 from plots.mutation_kill_growth import main as mutation_kill_growth_main
 import matplotlib.pyplot as plt
 from run_fuzzing import measure_line_coverage, score_corpus, write_inputs
-from toml_sut.generated_sut_mutants import load_generated_mutants
+from suts.tomli.generated_sut_mutants import load_generated_mutants
 
 
 SEEDS = (12345, 12346, 12347)
@@ -39,7 +39,8 @@ class PlotResultsTests(unittest.TestCase):
                 "heldout_mutants": "mutant_1;generated_a;generated_b;generated_c",
                 "generated_heldout_mutants_killed": index + 1,
                 "trials": 2000, "input_count": 2000, "line_coverage_pct": 80 + index,
-                "total_seconds": 4 + index, "validity_pct": 20 + index,
+                "total_seconds": 4 + index, "fuzz_seconds": 1 + index,
+                "validity_pct": 20 + index,
             }
             for method in LABELS for index, seed in enumerate(SEEDS)
         ]
@@ -72,7 +73,44 @@ class PlotResultsTests(unittest.TestCase):
         self.assertFalse((self.root / "plots/time_budget_comparison.png").exists())
         self.assertIn("coverage_uniform", output.getvalue())
         self.assertIn("No time-budget CSV", output.getvalue())
-        self.assertNotIn("manual_mutants_killed", output.getvalue())
+
+    def test_fuzz_runtime_only_uses_tomlkit_schedules_and_fuzz_seconds(self):
+        pd.DataFrame([dict(row, sut="tomlkit") for row in self.rows]).to_csv(
+            self.results, index=False
+        )
+        argv = ["plot_results.py", str(self.results), "--fuzz-runtime-only"]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()), \
+             patch("plots.plot_results.plot_comparison", wraps=plot_comparison) as plot:
+            main()
+        means = plot.call_args.args[0]
+        self.assertEqual(list(means.index), [
+            "coverage_uniform", "mutation_uniform", "mutation", "mutation_score", "mutation_validity"
+        ])
+        self.assertEqual(means["fuzz_seconds"].tolist(), [2] * 5)
+        self.assertEqual(plot.call_args.args[3], ("fuzz_seconds",))
+        for suffix in ("png", "pdf"):
+            self.assertTrue((self.root / f"plots/greybox_fuzz_runtime.{suffix}").is_file())
+        self.assertFalse((self.root / "plots/greybox_runtime.png").exists())
+
+    def test_fuzz_runtime_only_uses_tomli_baselines(self):
+        argv = ["plot_results.py", str(self.results), "--fuzz-runtime-only"]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()), \
+             patch("plots.plot_results.plot_comparison", wraps=plot_comparison) as plot:
+            main()
+        self.assertEqual(
+            list(plot.call_args.args[0].index),
+            ["grammar", "coverage_base_uniform", "mutation_base_uniform"],
+        )
+        self.assertEqual(plot.call_args.args[0]["fuzz_seconds"].tolist(), [2] * 3)
+        self.assertTrue((self.root / "plots/baseline_fuzz_runtime.pdf").is_file())
+
+    def test_fuzz_runtime_only_rejects_invalid_times(self):
+        pd.DataFrame([dict(row, fuzz_seconds=-1) for row in self.rows]).to_csv(
+            self.results, index=False
+        )
+        with patch("sys.argv", ["plot_results.py", str(self.results), "--fuzz-runtime-only"]):
+            with self.assertRaisesRegex(ValueError, "finite, non-negative"):
+                main()
 
     def test_baseline_only_data_produces_baseline_plots(self):
         baseline = ("grammar", "coverage_base_uniform", "mutation_base_uniform")
@@ -278,7 +316,7 @@ class PlotResultsTests(unittest.TestCase):
         completed = subprocess.run(
             [
                 sys.executable, "-m", "coverage", "run",
-                "--source=toml_sut.sut.tomli", "-m", "plots.coverage_growth",
+                "--source=suts.tomli.sut.tomli", "-m", "plots.coverage_growth",
                 "--measure", str(path),
             ],
             env=environment, check=True, stdout=subprocess.PIPE, text=True,
@@ -310,7 +348,7 @@ class PlotResultsTests(unittest.TestCase):
         completed = subprocess.run(
             [
                 sys.executable, "-m", "coverage", "run",
-                "--source=tomlkit_sut.sut.tomlkit", "-m", "plots.coverage_growth",
+                "--source=suts.tomlkit.sut.tomlkit", "-m", "plots.coverage_growth",
                 "--measure", str(path), "--sut", "tomlkit",
             ],
             env=environment, check=True, stdout=subprocess.PIPE, text=True,
@@ -320,19 +358,16 @@ class PlotResultsTests(unittest.TestCase):
         self.assertAlmostEqual(points[len(inputs)], measure_line_coverage(path, sut="tomlkit"))
 
     def test_tomlkit_mutation_growth_matches_generated_only_score(self):
-        from tomlkit_sut.generated_sut_mutants import load_generated_mutants as load_tomlkit
-        from tomlkit_sut.tomlkit_mutants import load_mutants as load_manual
+        from suts.tomlkit.generated_sut_mutants import load_generated_mutants as load_tomlkit
 
         inputs = ["value = 1"] * 20 + ["enabled = true", "items = [1, 2]"]
         mutants = load_tomlkit()
         training = [item for item in mutants if item.group == "training"]
         heldout = [item for item in mutants if item.group == "heldout"]
-        manual = load_manual()
         counts = measure(inputs, heldout, sut="tomlkit")
         for count in (20, len(inputs)):
             score = score_corpus(
-                inputs[:count], training + manual + heldout, len(training),
-                sut="tomlkit", manual_mutant_count=len(manual),
+                inputs[:count], training + heldout, len(training), sut="tomlkit",
             )
             self.assertEqual(counts[count], score.generated_heldout_mutants_killed)
 

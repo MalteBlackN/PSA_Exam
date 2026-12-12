@@ -12,11 +12,11 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.sut == "tomli":
-        from toml_sut.sut.harness import toml_parser
+        from suts.tomli.sut.harness import toml_parser
 
         parse = toml_parser
     else:
-        from tomlkit_sut.sut.harness import tomlkit_parser
+        from suts.tomlkit.sut.harness import tomlkit_parser
 
         parse = tomlkit_parser
 

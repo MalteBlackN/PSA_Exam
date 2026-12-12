@@ -31,6 +31,10 @@ GREYBOX = (
     "coverage_uniform", "coverage", "mutation_uniform",
     "mutation", "mutation_score", "mutation_validity",
 )
+TOMLKIT_FUZZ_RUNTIME = (
+    "coverage_uniform", "mutation_uniform", "mutation",
+    "mutation_score", "mutation_validity",
+)
 MUTATOR = ("mutation_base", "mutation")
 METRICS = ("line_coverage_pct", "generated_heldout_mutants_killed", "total_seconds")
 
@@ -137,6 +141,9 @@ def plot_comparison(means, mutant_count, output, metrics, time_budget=None, cove
             ax.set_ylim(0, 100)
             ax.set_title("Valid TOML inputs")
             ax.set_ylabel("Valid inputs (%)")
+        elif metric == "fuzz_seconds":
+            ax.set_title("Fuzzing runtime")
+            ax.set_ylabel("Fuzzing time (seconds)")
         else:
             ax.set_title("Total runtime")
             ax.set_ylabel("Time (seconds)")
@@ -164,6 +171,10 @@ def main():
         default=ROOT / "fuzzing_outputs/report_fresh/experiment_results.csv",
     )
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument(
+        "--fuzz-runtime-only", action="store_true",
+        help="Plot fuzzing time only, excluding scoring and coverage reporting",
+    )
     time_options = parser.add_mutually_exclusive_group()
     time_options.add_argument(
         "--time-budget", type=Path,
@@ -176,6 +187,17 @@ def main():
     results, mutant_count = load_fixed_results(args.results)
     output.mkdir(parents=True, exist_ok=True)
     sut = results_sut(results)
+    if args.fuzz_runtime_only:
+        results["fuzz_seconds"] = pd.to_numeric(results["fuzz_seconds"], errors="raise")
+        if not results["fuzz_seconds"].map(lambda value: math.isfinite(value) and value >= 0).all():
+            raise ValueError("fuzz_seconds must contain finite, non-negative values")
+        methods = TOMLKIT_FUZZ_RUNTIME if sut == "tomlkit" else BASELINE
+        means = compare_methods(results, methods, ("fuzz_seconds",))
+        name = "greybox_fuzz_runtime.png" if sut == "tomlkit" else "baseline_fuzz_runtime.png"
+        plot_comparison(means, mutant_count, output / name, ("fuzz_seconds",))
+        print(means.to_string(float_format=lambda value: f"{value:.2f}"))
+        print(f"Plots saved to {output}")
+        return
     baseline_methods_used = baseline_methods(results)
     coverage_limits = None
     if sut == "tomlkit":

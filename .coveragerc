@@ -1,6 +1,6 @@
 [run]
 omit =
-    */tomlkit_sut/sut/tomlkit/toml_file.py
+    */suts/tomlkit/sut/tomlkit/toml_file.py
 
 [report]
 exclude_also =

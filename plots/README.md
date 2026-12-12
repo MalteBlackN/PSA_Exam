@@ -1,5 +1,30 @@
 # Fuzzing experiment plots
 
+To run a single configuration, choose its components explicitly:
+
+```sh
+python run_fuzzing.py --sut tomlkit --fuzzer mutation \
+  --mutator toml --scheduler rarity --trials 100 --repeats 1 \
+  --output-dir fuzzing_outputs/tomlkit_single
+```
+
+`--fuzzer` accepts `grammar`, `coverage`, or `mutation`. Guided fuzzers
+accept `--mutator base|toml` (default `toml`); coverage supports
+`--scheduler power|afl` (default `afl`), and mutation supports
+`--scheduler power|rarity|score|validity` (default `rarity`). Grammar uses
+neither a mutator nor a scheduler. `--sut` selects `tomli` or `tomlkit`.
+
+`run_fuzzing.py` coordinates experiments and writes results.
+`fuzzing_setup.py` configures and runs the individual fuzzers,
+`fuzzing_evaluation.py` scores inputs and measures coverage, and
+`fuzzing_cli.py` handles command-line options.
+
+Without these component flags, existing defaults and `--strategies` commands
+continue to run as before. Named combinations remain in the `strategy` CSV
+column, so existing plots continue to recognize the original configurations.
+The newly supported `mutation_base_score` and `mutation_base_validity`
+combinations have distinct names and are not included in the existing plots.
+
 Install the plotting dependencies and run the fixed-input experiment:
 
 ```sh
@@ -17,6 +42,20 @@ method has the same seeds and the same generated held-out mutant set.
 If the CSV contains only the three baseline methods, the greybox and mutator
 comparisons are skipped. A partially present comparison is still rejected.
 Use `--no-time-budget` to skip the separate time-budget plot.
+
+To plot only time spent fuzzing, without offline mutant scoring or coverage
+reporting, run:
+
+```sh
+python -m plots.plot_results fuzzing_outputs/tomlkit_custom_schedulers_20/experiment_results.csv --fuzz-runtime-only
+python -m plots.plot_results fuzzing_outputs/report_20/experiment_results.csv --fuzz-runtime-only
+```
+
+These produce `greybox_fuzz_runtime` for TOMLKit (coverage with PowerSchedule
+and four mutation-guided schedules) and `baseline_fuzz_runtime` for TOMLI,
+in PNG and PDF formats. Initial grammar seed generation is excluded. In
+fixed-trial runs, grammar fuzzing measures generation without parser execution;
+the guided fuzzers execute the parser for feedback.
 
 The figures use means of generated held-out kills, line coverage, and
 `total_seconds` (fuzzing, scoring, and coverage reporting; initial seed
@@ -125,17 +164,10 @@ The later-added `coverage_base_uniform` was also run with the same pilot budget,
 seeds, and previous mutants; it averaged 7 kills and did not change the choice.
 The original pilot data folders have been removed.
 
-The following runs grammar and those two frozen configurations against the new
-mutants using a separate set of seeds:
-
-```sh
-python run_fuzzing.py --time-budget 2 --repeats 3 --seed 12345 \
-  --output-dir fuzzing_outputs/time_budget_fresh
-python -m plots.plot_results
-```
-
-`time_budget_comparison.png` is skipped if the time CSV is absent. Use
-`--time-budget PATH` with the plotting script to select another CSV; it must
+The runner no longer supports fixed-time experiments. Existing fixed-time
+results can still be plotted: `time_budget_comparison.png` is skipped if the
+time CSV is absent. Use `--time-budget PATH` with the plotting script to
+select an existing CSV; it must
 contain grammar and exactly one coverage and one mutation configuration, with
 paired seeds and one common positive budget. The fixed-input and fixed-time
 CSVs must use the same held-out mutants.
@@ -147,15 +179,13 @@ input counts; three runs remain exploratory.
 
 ## More repetitions
 
-For 20 paired seeds, run both experiments into new directories:
+For 20 paired seeds, run the fixed-input experiment into a new directory:
 
 ```sh
 python run_fuzzing.py --trials 2000 --repeats 20 --seed 12345 \
   --output-dir fuzzing_outputs/report_20
-python run_fuzzing.py --time-budget 2 --repeats 20 --seed 12345 \
-  --output-dir fuzzing_outputs/time_budget_20
 python -m plots.plot_results fuzzing_outputs/report_20/experiment_results.csv \
-  --time-budget fuzzing_outputs/time_budget_20/experiment_results.csv
+  --no-time-budget
 ```
 
 These commands use seeds 12345–12364 and write the plots to
@@ -183,5 +213,6 @@ comparison shows two coverage and four mutation schedulers, all with the
 TOMLKit mutator. The TOMLKit kill-growth legend shows the mean at 500 inputs,
 or at the final input if fewer than 500 were executed.
 
-These commands do not impose a timeout on individual mutants. TOMLKit's five
-handcrafted mutants are evaluated but excluded from the generated-mutant plots.
+These commands do not impose a timeout on individual mutants. Older TOMLKit
+results included five handcrafted held-out mutants; generated-mutant plots
+exclude them, but historical total held-out scores and scoring times differ.
