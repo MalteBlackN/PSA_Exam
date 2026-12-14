@@ -5,6 +5,7 @@
 Install the requirements from the repository root:
 
 ```sh
+pip install -r fuzzingbook/requirements.txt
 pip install -r requirements.txt
 ```
 
