@@ -1,5 +1,13 @@
 # Running the fuzzers
 
+## Requirements
+
+Install the requirements from the repository root:
+
+```sh
+pip install -r requirements.txt
+```
+
 ```sh
 # TOMLI: grammar fuzzer
 python run_fuzzing.py --sut tomli --fuzzer grammar --trials 100 --repeats 1
